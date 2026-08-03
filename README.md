@@ -37,6 +37,13 @@ node tools/drive.mjs   # sınır, odak kapısı, panel ve ilerleme ölçümleri
 node tools/audit.mjs   # ışık bütçesi sayımı + mobil ekran görüntüleri
 ```
 
+## Yayına alma
+
+Vercel adımları ve dağıtım sonrası kontrol listesi: [`DEPLOY.md`](./DEPLOY.md)
+Yapılandırma `vercel.json` içinde sabit; ortam değişkeni gerekmiyor.
+
+## Belgeler
+
 Ölçüm sonuçları ve kanıtlar: [`ACCEPTANCE.md`](./ACCEPTANCE.md)
 Kalibrasyon ve tasarım kararları: [`DECISIONS.md`](./DECISIONS.md)
 Değiştirilemez kısıtlar: [`CONSTRAINTS.md`](./CONSTRAINTS.md)
