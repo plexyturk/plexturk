@@ -1,0 +1,72 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Tipografi: serif başlık + sans gövde.
+ * Harici font indirilmiyor — ne build'de ne çalışma zamanında ağ isteği var.
+ * Gerekçe DECISIONS.md'de.
+ */
+:root {
+  --font-display: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia,
+    'Times New Roman', serif;
+  --font-body: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+
+  --ink: #141210;
+  --bone: #f2ede4;
+  --warm: #ffd9a0;
+  --frame: #2b2723;
+  --floor: #8a6f52;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--ink);
+  color: var(--bone);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  overscroll-behavior: none;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+/* Pointer lock sırasında imleç gizli; nişangâh HUD'da. */
+canvas {
+  display: block;
+  outline: none;
+}
+
+.panel-surface {
+  background: rgba(20, 18, 16, 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(242, 237, 228, 0.14);
+}
+
+.warm-wash {
+  background:
+    radial-gradient(120% 80% at 50% -10%, rgba(255, 217, 160, 0.16), transparent 60%),
+    radial-gradient(90% 60% at 50% 110%, rgba(255, 217, 160, 0.07), transparent 60%),
+    var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
