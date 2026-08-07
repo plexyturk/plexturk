@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Description>Glory CASHINFINITY (CI-5/CI-10/CI-10X) nakit geri dönüşüm cihazları için socket.io + bruebox XML protokol istemcisi</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Glory.Client.Tests" />
+  </ItemGroup>
+
+</Project>
