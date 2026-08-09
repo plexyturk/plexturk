@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>POS Demo — Nakit Ödeme</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar__title">
+    <span class="topbar__dot" id="feedDot"></span>
+    POS Demo — Nakit Ödeme
+  </div>
+  <div class="topbar__hint">Simülatör: <a href="http://localhost:5601" target="_blank">localhost:5601</a></div>
+</header>
+
+<main class="layout">
+
+  <!-- ------------------------------------------------------- cihaz seçimi -->
+  <section class="card">
+    <h3>1 · Cihaz seç</h3>
+    <div class="devices" id="devices"></div>
+  </section>
+
+  <!-- -------------------------------------------------------- tutar girişi -->
+  <section class="card">
+    <h3>2 · Tutar</h3>
+    <div class="amount" id="amountDisplay">0,00 €</div>
+    <div class="quick">
+      <button data-quick="5">5 €</button>
+      <button data-quick="12.5">12,50 €</button>
+      <button data-quick="27.8">27,80 €</button>
+      <button data-quick="99.99">99,99 €</button>
+    </div>
+    <div class="keypad" id="keypad"></div>
+    <button class="pay" id="btnPay">ÖDEMEYİ BAŞLAT</button>
+    <button class="cancel" id="btnCancel" disabled>İşlemi iptal et</button>
+  </section>
+
+  <!-- ------------------------------------------------------------- durum -->
+  <section class="card card--status">
+    <h3>3 · Canlı durum <small id="transport"></small></h3>
+
+    <div class="banner" id="banner">Cihaz seçip tutar gönderin.</div>
+
+    <div class="statusline">
+      <span class="statusline__label">Cihaz durumu</span>
+      <span class="statusline__value" id="deviceStatus">—</span>
+    </div>
+
+    <div class="grid">
+      <div class="cell"><b id="vRequested">0,00 €</b><span>İstenen</span></div>
+      <div class="cell"><b id="vInserted">0,00 €</b><span>Atılan</span></div>
+      <div class="cell"><b id="vChange">0,00 €</b><span>Para üstü</span></div>
+      <div class="cell cell--warn"><b id="vShort">0,00 €</b><span>Verilemeyen</span></div>
+    </div>
+
+    <div class="progress"><i id="progress"></i></div>
+
+    <h3 class="mt">POS günlüğü</h3>
+    <div class="log" id="log"></div>
+  </section>
+
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

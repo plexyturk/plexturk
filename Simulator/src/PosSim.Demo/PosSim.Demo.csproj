@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>PosSim.Demo</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PosSim.Core\PosSim.Core.csproj" />
+  </ItemGroup>
+
+  <!-- POS tarafı, daha önce yazdığımız gerçek istemci kütüphanelerini kullanır:
+       demo hiçbir kestirme yol kullanmaz, telden gerçek protokol geçer. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\CashDro\src\CashDro.Client\CashDro.Client.csproj" />
+    <ProjectReference Include="..\..\..\Glory\src\Glory.Client\Glory.Client.csproj" />
+    <ProjectReference Include="..\..\..\Cashmatic\src\Cashmatic.Client\Cashmatic.Client.csproj" />
+    <ProjectReference Include="..\..\..\Cashlogy\src\Cashlogy.Client\Cashlogy.Client.csproj" />
+  </ItemGroup>
+
+</Project>
