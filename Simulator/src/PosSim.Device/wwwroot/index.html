@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nakit Cihazı Simülatörü</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar__title">
+    <span class="topbar__dot" id="feedDot"></span>
+    Nakit Cihazı Simülatörü
+  </div>
+  <div class="topbar__meta">
+    <span id="posState" class="pill pill--off">POS bağlı değil</span>
+    <span class="topbar__ports">HTTP 5601 · Cashlogy TCP 5602</span>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs"></nav>
+
+<main class="layout">
+
+  <!-- ---------------------------------------------------------- cihaz -->
+  <section class="stage">
+    <div class="device" id="device">
+      <div class="device__head">
+        <span class="device__brand" id="brand">CASHDRO</span>
+        <span class="device__model" id="model">—</span>
+        <span class="device__led" id="led"></span>
+      </div>
+
+      <div class="screen" id="screen">
+        <div class="screen__top">
+          <span id="screenLabel">SIM</span>
+          <span id="clock">--:--:--</span>
+        </div>
+        <div class="screen__amount" id="amount"></div>
+        <div class="screen__line1" id="line1">Hazır</div>
+        <div class="screen__line2" id="line2"></div>
+        <div class="screen__progress"><i id="progressBar"></i></div>
+      </div>
+
+      <div class="slots">
+        <div class="slot" id="slotNote">
+          <span class="slot__label">BANKNOT</span>
+          <span class="slot__mouth"></span>
+        </div>
+        <div class="slot" id="slotCoin">
+          <span class="slot__label">MADENİ PARA</span>
+          <span class="slot__mouth slot__mouth--round"></span>
+        </div>
+      </div>
+
+      <div class="tray" id="tray">
+        <span class="tray__label">PARA ÜSTÜ HAZNESİ</span>
+        <div class="tray__items" id="trayItems"></div>
+      </div>
+
+      <div class="flyer" id="flyer"></div>
+    </div>
+
+    <div class="totals">
+      <div class="totals__cell"><b id="tRequested">0,00 €</b><span>İstenen</span></div>
+      <div class="totals__cell"><b id="tInserted">0,00 €</b><span>Atılan</span></div>
+      <div class="totals__cell"><b id="tChange">0,00 €</b><span>Para üstü</span></div>
+      <div class="totals__cell totals__cell--warn"><b id="tShort">0,00 €</b><span>Verilemeyen</span></div>
+    </div>
+  </section>
+
+  <!-- -------------------------------------------------------- kontrol -->
+  <section class="panel">
+
+    <div class="card">
+      <h3>Müşteri — para at</h3>
+      <div class="denoms" id="notes"></div>
+      <div class="denoms denoms--coins" id="coins"></div>
+      <p class="hint" id="insertHint">Ödeme başlayınca kupürler etkinleşir.</p>
+    </div>
+
+    <div class="card">
+      <h3>Davranış</h3>
+      <div class="modes" id="modes">
+        <button data-mode="Manual" class="mode is-on">Manuel</button>
+        <button data-mode="Auto" class="mode">Otomatik</button>
+        <button data-mode="Random" class="mode">Rastgele</button>
+      </div>
+      <label class="slider">
+        <span>Tempo <b id="tempoLabel">600 ms</b></span>
+        <input type="range" id="tempo" min="50" max="2000" step="50" value="600">
+      </label>
+    </div>
+
+    <div class="card">
+      <h3>Arıza senaryoları</h3>
+      <label class="check"><input type="checkbox" data-fault="changeShortage"><span>Para üstü yetersiz (kasada küçük kupür yok)</span></label>
+      <label class="check"><input type="checkbox" data-fault="rejectFirstNote"><span>İlk banknot okunamasın</span></label>
+      <label class="check"><input type="checkbox" data-fault="deviceError"><span>Sayımda cihaz sıkışsın</span></label>
+      <label class="check"><input type="checkbox" data-fault="sessionDrop"><span>Oturum/token düşsün <i id="sessionDropNote"></i></span></label>
+    </div>
+
+    <div class="card">
+      <h3>Cihaz</h3>
+      <div class="actions">
+        <button id="btnCancel" class="btn btn--warn">İşlemi iptal et</button>
+        <button id="btnJam" class="btn btn--danger">Arıza ver</button>
+        <button id="btnRefill" class="btn">Kasayı doldur</button>
+        <button id="btnReset" class="btn">Boşta duruma al</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Kasa envanteri</h3>
+      <table class="inventory"><tbody id="inventory"></tbody></table>
+    </div>
+
+  </section>
+
+  <!-- ------------------------------------------------------------ log -->
+  <section class="logwrap">
+    <div class="card card--log">
+      <h3>Protokol akışı <small id="transportLabel"></small></h3>
+      <div class="log" id="log"></div>
+    </div>
+  </section>
+
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
