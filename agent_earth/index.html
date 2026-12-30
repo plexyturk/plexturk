@@ -60,9 +60,9 @@
   @media(orientation:landscape){.edge{top:42%}}
   #compass{position:fixed;right:10px;top:58px;z-index:5;width:84px;text-align:center;font-size:12px;line-height:1.3;text-shadow:0 0 4px #000,0 0 4px #000}
   #compass svg{width:84px;height:84px;display:block}
-  #pal{position:absolute;z-index:5;width:130px;height:130px;margin:-65px 0 0 -65px;pointer-events:auto;cursor:pointer;transition:left .3s linear,top .3s linear,transform .8s linear;filter:drop-shadow(0 6px 8px #0008)}
+  #pal{--s:min(54vw,240px,36vh);position:absolute;z-index:5;width:var(--s);height:var(--s);margin:calc(var(--s)*-1) 0 0 calc(var(--s)/-2);transform-origin:50% 100%;pointer-events:auto;cursor:pointer;transition:left .3s linear,top .3s linear,transform .5s linear;filter:drop-shadow(0 6px 8px #0008)}
   #pal[hidden]{display:none}
-  #pal svg{width:100%;height:100%;animation:bob 1.4s ease-in-out infinite}
+  #pal svg{width:100%;height:100%;overflow:visible;animation:bob 1.4s ease-in-out infinite}
   #pal.got svg{animation:joy .5s ease-in-out 4}
   #pal span{position:absolute;left:50%;bottom:calc(100% + 22px);transform:translateX(-50%);white-space:nowrap;background:#000c;border-radius:12px;padding:4px 10px;font-size:13px}
   #row2{position:fixed;left:10px;top:90px;z-index:6;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100vw - 110px)}
@@ -71,15 +71,19 @@
   #pal .arm{transform-origin:80px 62px;transform:rotate(60deg)}
   #pal.hop .arm,#pal.got .arm{animation:wave .28s ease-in-out infinite alternate}
   #pal.hop svg{animation:hop .75s cubic-bezier(.3,0,.6,1) infinite;transform-origin:50% 90%}
+  #pal.run svg{animation:run .26s ease-in-out infinite alternate;transform-origin:50% 90%}
+  #pal.run .arm{animation:wave .15s ease-in-out infinite alternate}
+  @keyframes run{from{transform:rotate(calc(var(--lean)*4deg))}to{transform:translateY(-20px) rotate(calc(var(--lean)*13deg))}}
   @keyframes hop{0%,100%{transform:scale(1.12,.86)}18%{transform:scale(.94,1.1)}50%{transform:translateY(-46px) scale(1)}82%{transform:scale(.96,1.06)}}
   @keyframes wave{from{transform:rotate(-18deg)}to{transform:rotate(28deg)}}
   @keyframes bob{50%{transform:translateY(-10px) rotate(3deg)}}
   @keyframes joy{50%{transform:translateY(-28px) scale(1.12) rotate(-10deg)}}
-  @media(prefers-reduced-motion:reduce){#pal svg,#pal.got svg,#pal.hop svg,#pal .arm{animation:none!important}}
+  @media(prefers-reduced-motion:reduce){#pal svg,#pal.got svg,#pal.hop svg,#pal.run svg,#pal .arm{animation:none!important}}
   .me{width:44px;height:44px}
 </style>
 </head>
 <body>
+<canvas id="scene" hidden style="position:fixed;inset:0;width:100%;height:100%"></canvas>
 <video id="cam" autoplay playsinline muted></video>
 <div id="tags"><div id="pal" hidden></div><div id="eL" class="edge" hidden></div><div id="eR" class="edge" hidden></div></div>
 <div id="map"></div>
@@ -98,6 +102,7 @@
   <path d="M50 13 L44 1 L56 1Z" fill="#5aa9ff"/></svg><div id="going">🚗 —</div></div>
 <div id="log"><header><select id="trips" aria-label="Yolculuk"></select><button id="recBtn">🔴 Video kaydım başladı</button><button id="chapBtn">🎬 Video bölümleri</button><button id="sumBtn">📋 Özet</button><button id="newBtn">➕ Yeni yolculuk</button><button id="logX">✕ Kapat</button></header>
   <div id="logInfo"></div><div id="logList"></div><textarea id="logOut" readonly hidden></textarea></div>
+<button id="demoX" hidden style="position:fixed;right:8px;top:10px;z-index:9;background:#c62f2f;font-size:13px;padding:10px 8px">✕ Bitir</button>
 <div id="go" hidden><span id="goTxt"></span><button id="goBtn">Git</button><button id="goX" aria-label="Yol tarifini bitir" hidden>✕</button></div>
 <div id="needs"><div id="cats"></div><div id="res"></div></div>
 <div id="list"></div>
@@ -106,6 +111,7 @@
   <h1 style="margin:0">Yol Rehberi</h1>
   <p style="margin:0;max-width:420px">Uygulama çalışmak için kamera, konum ve hareket sensörü iznine ihtiyaç duyuyor. Aşağıdaki düğmeye bas, tarayıcının sorduğu izinlere <b>İzin ver</b> de.</p>
   <button id="askperm" style="font-size:18px;padding:14px 22px">📷📍 İzinleri ver</button>
+  <button id="demoBtn" style="font-size:16px;padding:12px 20px;background:#ffd84a;color:#111;font-weight:600">🎬 Örnek sürüş izle</button>
   <div id="permres" style="font-size:15px;line-height:1.7"></div>
 </div>
 
@@ -113,6 +119,7 @@
 const ANNOUNCE_M = 1500;   // bu mesafeye girince anlat
 const SEARCH_M   = 10000;  // Wikipedia arama yarıçapı
 const REFRESH_M  = 2000;   // bu kadar ilerleyince yeniden ara
+let demo=false; const store=(k,v)=>{if(!demo) localStorage.setItem(k,v);}; // örnek sürüş gerçek kayıtlara dokunmaz
 let voice = true, follow = true, pos = null, lastSearch = null;
 const announced = new Set(), places = new Map(), markers = new Map();
 
@@ -210,11 +217,16 @@ const PALS=[
   ['Taşkafa','<path d="M20 86 L14 56 L30 30 L56 22 L82 36 L88 64 L78 87Z" fill="#9a9388"/><path d="M56 22 L82 36 L88 64 L70 48Z" fill="#b8b1a5"/><path d="M30 30 L56 22 L48 36Z" fill="#6fae4d"/><path d="M25 74 l8 5 M72 76 l6 -5" stroke="#6d675e" stroke-width="3"/>'],
   ['Bulutçuk','<path d="M24 80 Q6 78 10 60 Q14 46 28 48 Q32 26 53 28 Q73 28 76 47 Q94 48 92 64 Q90 80 74 80Z" fill="#fff"/><path d="M34 86 v8 M50 86 v11 M66 86 v8" stroke="#5aa9ff" stroke-width="5" stroke-linecap="round"/><circle cx="33" cy="65" r="5" fill="#ffb3c0"/><circle cx="69" cy="65" r="5" fill="#ffb3c0"/>'],
   ['Fenerik','<circle cx="51" cy="58" r="42" fill="#ffd84a" opacity=".25"/><path d="M40 20 Q51 6 62 20" fill="none" stroke="#444" stroke-width="4"/><rect x="33" y="20" width="36" height="9" rx="3" fill="#444"/><rect x="28" y="29" width="46" height="54" rx="14" fill="#ffd84a"/><rect x="31" y="83" width="40" height="9" rx="3" fill="#444"/>'],
-  ['Yosunbaş','<path d="M22 90 Q12 40 51 34 Q90 40 80 90Z" fill="#5f9e3f"/><path d="M51 36 Q48 20 36 14 Q34 30 51 36 Q56 18 70 16 Q70 32 51 36" fill="#8fce5a"/><path d="M22 90 q7 -9 14 0 q7 -9 14 0 q7 -9 15 0 q7 -9 15 0" fill="#3f7328"/><circle cx="30" cy="66" r="4" fill="#8fce5a"/><circle cx="73" cy="64" r="4" fill="#8fce5a"/>']];
+  ['Yosunbaş','<path d="M22 90 Q12 40 51 34 Q90 40 80 90Z" fill="#5f9e3f"/><path d="M51 36 Q48 20 36 14 Q34 30 51 36 Q56 18 70 16 Q70 32 51 36" fill="#8fce5a"/><path d="M22 90 q7 -9 14 0 q7 -9 14 0 q7 -9 15 0 q7 -9 15 0" fill="#3f7328"/><circle cx="30" cy="66" r="4" fill="#8fce5a"/><circle cx="73" cy="64" r="4" fill="#8fce5a"/>'],
+  // yeni karakterler hep sona: kayıtlı canlılar sıra numarasıyla tutulur
+  ['Rexi','<path d="M30 78 Q10 84 2 66 Q16 74 28 60Z" fill="#e8833a"/><path d="M24 86 Q18 30 50 26 Q84 26 80 60 Q80 84 68 88Z" fill="#f29a4e"/><path d="M36 86 Q32 66 51 66 Q70 66 66 86Z" fill="#ffd9a8"/><path d="M30 34 l4 -13 l8 9 l6 -13 l7 11 l9 -9 l3 13Z" fill="#c4562a"/><path d="M32 86 v9 h-8 M66 86 v9 h9" stroke="#c4562a" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M45 71 l3 6 l3 -5 M52 72 l3 5 l3 -7" fill="#fff"/><path d="M28 66 l-9 6" stroke="#c4562a" stroke-width="5" stroke-linecap="round"/>'],
+  ['Boynuzcan','<path d="M8 52 Q6 18 51 16 Q96 18 94 52 Q84 62 76 60 L26 60 Q16 62 8 52Z" fill="#4f9c96"/><g fill="#8fd3cb"><circle cx="17" cy="44" r="5"/><circle cx="29" cy="28" r="5"/><circle cx="51" cy="23" r="5"/><circle cx="73" cy="28" r="5"/><circle cx="85" cy="44" r="5"/></g><ellipse cx="51" cy="63" rx="29" ry="26" fill="#6cbdb5"/><path d="M33 45 L24 20 L43 40Z M69 45 L78 20 L59 40Z M46 64 L51 49 L56 64Z" fill="#fff3d6" stroke="#b9a77c" stroke-width="1.5"/><path d="M36 87 v8 M66 87 v8" stroke="#3b7772" stroke-width="9" stroke-linecap="round"/>'],
+  ['Uzunboy','<path d="M22 84 Q0 86 -6 62 Q8 72 26 66Z" fill="#6b63b5"/><path d="M22 84 v13 M36 88 v10 M58 88 v10 M71 84 v13" stroke="#6b63b5" stroke-width="10" stroke-linecap="round"/><ellipse cx="46" cy="74" rx="34" ry="19" fill="#8a82d6"/><path d="M50 72 Q58 48 52 22 L72 22 Q80 52 78 78Z" fill="#8a82d6"/><ellipse cx="66" cy="18" rx="22" ry="16" fill="#9a93e3"/><path d="M57 4 v-8 M71 4 v-8" stroke="#6b63b5" stroke-width="4" stroke-linecap="round"/><g fill="#6b63b5"><circle cx="30" cy="66" r="4"/><circle cx="43" cy="62" r="4"/><circle cx="36" cy="76" r="4"/><circle cx="64" cy="48" r="3"/><circle cx="68" cy="60" r="3"/></g>','translate(28 -21) scale(.72)']];
+const PAL_ORDER=[5,0,6,1,7,2,3,4]; // yola çıkış sırası
 const ARM='<g class="arm"><path d="M80 62 Q96 54 100 36" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round"/><path d="M80 62 Q96 54 100 36" fill="none" stroke="#333" stroke-width="6" stroke-linecap="round"/><circle cx="101" cy="30" r="9" fill="#ffe0b8" stroke="#333" stroke-width="2"/></g>';
-const palSvg=k=>`<svg viewBox="0 0 118 102">${ARM}${k[1]}${FACE}</svg>`;
+const palSvg=k=>`<svg viewBox="0 0 118 102">${ARM}${k[1]}<g transform="${k[2]||''}">${FACE}</g></svg>`;
 // Gidilen yolun ~600 m ilerisine, yol kenarına konur ve telefona kaydedilir: dönüşte aynı yerdedirler.
-const PAL_SEE=500, PAL_HOP=280; let road=[], palTry=0, palBusy=false;
+const PAL_SEE=500, PAL_HOP=280, PAL_RUN=200, RUN_MS=2800; let road=[], palTry=0, palBusy=false;
 try{road=JSON.parse(localStorage.getItem('yolCanliYerleri'))||[];}catch{} // {id,k:karakter no,lat,lon}
 function shift(p,deg,m){const q=Math.PI/180;return [p[0]+m*Math.cos(deg*q)/111320,p[1]+m*Math.sin(deg*q)/(111320*Math.cos(p[0]*q))];}
 const palsNear=()=>road.filter(p=>dist(pos,[p.lat,p.lon])<1500).map(p=>({...p,k:PALS[p.k]||PALS[0]}));
@@ -236,9 +248,9 @@ async function plantPal(){
       at=[w.location[1],w.location[0]]; if(!free(at)) return;
     }
     const n=road.length, side=shift(at,dir+(n%2?-90:90),9);
-    road.push({id:'y'+Date.now(),k:n%PALS.length,lat:+side[0].toFixed(6),lon:+side[1].toFixed(6)});
+    road.push({id:'y'+Date.now(),k:PAL_ORDER[n%PAL_ORDER.length],lat:+side[0].toFixed(6),lon:+side[1].toFixed(6)});
     if(road.length>3000) road.shift();
-    localStorage.setItem('yolCanliYerleri',JSON.stringify(road));
+    store('yolCanliYerleri',JSON.stringify(road));
   }catch{}finally{palBusy=false;}
 }
 let palsOn=true, met={}, shown=null, partyTill=0; const palMarks=new Map();
@@ -262,6 +274,7 @@ function beepTick(){
   beepAt=Date.now()+Math.max(250,300+n.d/PAL_SEE*1900);
 }
 const palLabel=()=>{$('palBtn').textContent='🐾 '+Object.keys(met).length+' arkadaş';$('palBtn').classList.toggle('off',!palsOn);};
+const runs=new Map(); // canlı -> koşmaya başladığı an
 function drawPal(){ // canlı yakında ama ekran dışındaysa işaretli açı döndürür
   const near=pos&&palsOn?palsNear():[], ids=new Set(near.map(p=>p.id));
   for(const [id,m] of palMarks) if(!ids.has(id)){m.remove();palMarks.delete(id);}
@@ -271,16 +284,23 @@ function drawPal(){ // canlı yakında ama ekran dışındaysa işaretli açı d
     .filter(x=>x.d<(f==null?120:PAL_SEE)).sort((a,b)=>a.d-b.d);
   const v=c.find(x=>Math.abs(x.a)<=FOV/2);
   if(!v||$('needs').style.display==='block'){el.hidden=true;shown=null;return c[0]&&!v?c[0].a:null;}
+  for(const id of runs.keys()) if(!c.some(x=>x.p.id===id)) runs.delete(id); // uzaklaşınca yeniden koşabilir
+  if(v.d<=PAL_RUN&&!runs.has(v.p.id)){runs.set(v.p.id,Date.now()); if(voice&&actx)[0,110,220].forEach((t,i)=>setTimeout(()=>beep(600+i*250),t));}
+  const from=parseInt(v.p.id.slice(-1),36)%2?1:-1, q=runs.has(v.p.id)?Math.min(1,(Date.now()-runs.get(v.p.id))/RUN_MS):0, running=q>0&&q<1;
+  // önce kendi tarafında bekler, 200 m kala karşı tarafa koşar, sonra orada el sallar
+  const lane=runs.has(v.p.id)?from*(23-46*q):from*23*Math.max(0,Math.min(1,(PAL_SEE-v.d)/(PAL_SEE-PAL_RUN)));
   if(shown!==v.p.id){shown=v.p.id;partyTill=0;el.innerHTML=palSvg(v.p.k)+'<span></span>';}
   const party=Date.now()<partyTill, name=v.p.k[0];
-  el.className=party?'got':v.d<PAL_HOP?'hop':'';
-  el.querySelector('span').textContent=party?name+' arkadaşın oldu! 🎉':
+  el.style.setProperty('--lean',-from);
+  el.className=party?'got':running?'run':v.d<PAL_HOP?'hop':'';
+  el.querySelector('span').textContent=party?name+' arkadaşın oldu! 🎉':running?name+' karşıya geçiyor! 🏃':
     (met[v.p.id]&&Date.now()-met[v.p.id]>300000?name+': Yine geldin! 👋':name+': Merhaba! 👋')+' '+Math.round(v.d)+' m';
-  el.onclick=()=>{met[v.p.id]=Date.now();partyTill=Date.now()+2500;try{localStorage.setItem('yolCanlilari2',JSON.stringify(met));}catch{}palLabel();};
+  el.onclick=()=>{met[v.p.id]=Date.now();partyTill=Date.now()+2500;try{store('yolCanlilari2',JSON.stringify(met));}catch{}palLabel();};
   el.hidden=false;
-  el.style.left=50+v.a/FOV*100+'%';
-  el.style.top=Math.max(44,Math.min(60,57+(lookOk()?tilt/70*100:0)))+'%';
-  el.style.transform=`scale(${1.25-.85*v.d/PAL_SEE})`; // yaklaştıkça büyür
+  el.style.left=Math.max(27,Math.min(71,50+v.a/FOV*100*(v.d<260?.3:1)+lane))+'%';
+const floor=$('go').hidden?innerHeight*.7:$('go').getBoundingClientRect().top-6; // ayaklar alt çubuğun üstünde
+  el.style.top=Math.min(floor,innerHeight*Math.max(.5,Math.min(.68,.63+(lookOk()?tilt/70:0))))+'px';
+  el.style.transform=`scale(${1.2-.7*v.d/PAL_SEE})`; // yaklaştıkça büyür
   return null;
 }
 $('palBtn').onclick=()=>{palsOn=!palsOn;palLabel();};
@@ -356,6 +376,41 @@ function onPos(g){
   if(!lastSearch || dist(lastSearch,c)>REFRESH_M) search().then(refreshList); else refreshList();
 }
 
+// --- Örnek sürüş: izin istemez, çizim bir yol ve kayıtlı bir güzergâh kullanır ---
+const DEMO_PATH=[[51.62157,7.19896],[51.62213,7.19886],[51.62169,7.20078],[51.62599,7.20376],[51.62574,7.20824],[51.62556,7.20871],[51.62581,7.20878],[51.63334,7.22233],[51.63641,7.22534],[51.63775,7.2276],[51.64155,7.23092]];
+function startDemo(){
+  audioOn(); speechSynthesis.speak(new SpeechSynthesisUtterance(' '));
+  demo=true; road=[]; met={}; trips=[]; palLabel(); $('perm').style.display='none'; $('cam').style.display='none'; $('demoX').hidden=false;
+  const cum=[0]; for(let i=1;i<DEMO_PATH.length;i++) cum[i]=cum[i-1]+dist(DEMO_PATH[i-1],DEMO_PATH[i]);
+  const len=cum[cum.length-1], V=17; // m/sn, yaklaşık 60 km/s
+  const at=s=>{let i=cum.findIndex(x=>x>=s);i=Math.max(1,i);const a=DEMO_PATH[i-1],b=DEMO_PATH[i],t=(s-cum[i-1])/((cum[i]-cum[i-1])||1);return {p:[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])],h:bearing(a,b)};};
+  PAL_ORDER.forEach((c,k)=>{const s=490+k*330;if(s<len){const q=at(s),z=shift(q.p,q.h+(k%2?-90:90),9);road.push({id:'demo'+k,k:c,lat:z[0],lon:z[1]});}});
+  palTry=Infinity;
+  const g=at(1150), z=shift(g.p,g.h+90,60);
+  fuel={at:at(0).p,t:Date.now(),l:[{n:'Örnek Tankstelle',h:'24/7',lat:z[0],lon:z[1]}]};
+  map.invalidateSize();
+  const t0=performance.now(), S=()=>Math.min(len-1,230+(performance.now()-t0)/1000*V);
+  let h=null;
+  const tick=()=>{const q=at(S()); h=h==null?q.h:(h+turn(q.h,h)*.25+360)%360; look=h;lookAt=Date.now();
+    onPos({coords:{latitude:q.p[0],longitude:q.p[1],heading:h,speed:V}});
+    if(S()>=len-1){clearInterval(run);speed=0;$('goTxt').textContent='Örnek sürüş bitti';}};
+  const run=setInterval(tick,250); tick();
+  setInterval(drawView,150);setInterval(beepTick,100);setInterval(drawGo,1500);
+  const cv=$('scene'),x=cv.getContext('2d'); cv.hidden=false;
+  (function paint(){ // basit perspektif yol
+    const W=cv.width=innerWidth,H=cv.height=innerHeight,Y=H*.47,s=S();
+    let gr=x.createLinearGradient(0,0,0,Y);gr.addColorStop(0,'#7fbde8');gr.addColorStop(1,'#dff0fa');x.fillStyle=gr;x.fillRect(0,0,W,Y+1);
+    x.fillStyle='#7aa956';x.fillRect(0,Y,W,H-Y);
+    const pr=(d,off)=>{const k=9/d;return [W/2+off*k*W*.13,Y+(H-Y)*k];};
+    x.fillStyle='#4a4d52';x.beginPath();x.moveTo(...pr(400,-4));x.lineTo(...pr(400,4));x.lineTo(...pr(6,4));x.lineTo(...pr(6,-4));x.fill();
+    x.fillStyle='#fff';for(let d=200-(s%10);d>5;d-=10){const n=Math.max(5,d-4),a=pr(d,-.12),b=pr(d,.12),c=pr(n,.12),e=pr(n,-.12);x.beginPath();x.moveTo(...a);x.lineTo(...b);x.lineTo(...c);x.lineTo(...e);x.fill();}
+    for(let d=300-(s%30);d>7;d-=30) for(const o of [-9,9]){const [a,b]=pr(d,o),k=9/d*H*.32;x.fillStyle='#6b4a2f';x.fillRect(a-k*.05,b-k*.5,k*.1,k*.5);x.fillStyle='#3f7d3a';x.beginPath();x.arc(a,b-k*.75,k*.35,0,7);x.fill();}
+    requestAnimationFrame(paint);
+  })();
+}
+$('demoBtn').onclick=startDemo;
+$('demoX').onclick=()=>location.reload();
+
 $('askperm').onclick=async()=>{
   audioOn(); // iOS: ses, dokunuş anında açılmalı
   speechSynthesis.speak(new SpeechSynthesisUtterance(' ')); // iOS: ses, dokunuş anında açılmalı
@@ -391,7 +446,7 @@ async function fuelTick(){
     fuelBusy=true; const at=pos;
     try{
       const l=(await osm('["amenity"="fuel"]["access"!="private"]',10000)).map(e=>({n:e.tags?.name||e.tags?.brand||'Tankstelle',h:e.tags?.opening_hours||'',lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon})).filter(e=>e.lat!=null);
-      fuel={at,t:Date.now(),l}; try{localStorage.setItem('yolBenzin',JSON.stringify(fuel));}catch{}
+      fuel={at,t:Date.now(),l}; try{store('yolBenzin',JSON.stringify(fuel));}catch{}
     }catch{fuelTry=Date.now()+30000;}
     fuelBusy=false;
   }
@@ -476,7 +531,7 @@ $('goX').onclick=navStop;
 let trips=[], logSel=-1, lastPlaceLog=0;
 try{trips=JSON.parse(localStorage.getItem('yolGunlugu'))||[];}catch{}
 const trip=()=>trips[trips.length-1];
-function saveLog(){try{localStorage.setItem('yolGunlugu',JSON.stringify(trips));return true;}catch{return false;}}
+function saveLog(){try{store('yolGunlugu',JSON.stringify(trips));return true;}catch{return false;}}
 function newTrip(){trips.push({start:Date.now(),last:Date.now(),ev:[],track:[]});if(trips.length>30)trips.shift();logSel=-1;}
 function curTrip(){ // 6 saat aradan sonra kendiliğinden yeni yolculuk
   if(!trip()||Date.now()-trip().last>6*3600e3) newTrip();
