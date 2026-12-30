@@ -68,11 +68,14 @@
   #row2{position:fixed;left:10px;top:90px;z-index:6;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100vw - 110px)}
   #row2 button{padding:9px 11px;font-size:13px}
   #whatBtn{background:#ffd84a;color:#111;font-weight:700}
-  #pal .arm{transform-origin:80px 62px;animation:wave .6s ease-in-out infinite alternate}
+  #pal .arm{transform-origin:80px 62px;transform:rotate(60deg)}
+  #pal.hop .arm,#pal.got .arm{animation:wave .28s ease-in-out infinite alternate}
+  #pal.hop svg{animation:hop .75s cubic-bezier(.3,0,.6,1) infinite;transform-origin:50% 90%}
+  @keyframes hop{0%,100%{transform:scale(1.12,.86)}18%{transform:scale(.94,1.1)}50%{transform:translateY(-46px) scale(1)}82%{transform:scale(.96,1.06)}}
   @keyframes wave{from{transform:rotate(-18deg)}to{transform:rotate(28deg)}}
   @keyframes bob{50%{transform:translateY(-10px) rotate(3deg)}}
   @keyframes joy{50%{transform:translateY(-28px) scale(1.12) rotate(-10deg)}}
-  @media(prefers-reduced-motion:reduce){#pal svg,#pal.got svg,#pal .arm{animation:none}}
+  @media(prefers-reduced-motion:reduce){#pal svg,#pal.got svg,#pal.hop svg,#pal .arm{animation:none!important}}
   .me{width:44px;height:44px}
 </style>
 </head>
@@ -210,21 +213,54 @@ const PALS=[
   ['Yosunbaş','<path d="M22 90 Q12 40 51 34 Q90 40 80 90Z" fill="#5f9e3f"/><path d="M51 36 Q48 20 36 14 Q34 30 51 36 Q56 18 70 16 Q70 32 51 36" fill="#8fce5a"/><path d="M22 90 q7 -9 14 0 q7 -9 14 0 q7 -9 15 0 q7 -9 15 0" fill="#3f7328"/><circle cx="30" cy="66" r="4" fill="#8fce5a"/><circle cx="73" cy="64" r="4" fill="#8fce5a"/>']];
 const ARM='<g class="arm"><path d="M80 62 Q96 54 100 36" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round"/><path d="M80 62 Q96 54 100 36" fill="none" stroke="#333" stroke-width="6" stroke-linecap="round"/><circle cx="101" cy="30" r="9" fill="#ffe0b8" stroke="#333" stroke-width="2"/></g>';
 const palSvg=k=>`<svg viewBox="0 0 118 102">${ARM}${k[1]}${FACE}</svg>`;
-// Dünya ~850 m'lik karelere bölünür; karenin numarası hangi canlının tam nerede durduğunu belirler.
-// Böylece yerleri hiç değişmez: dönüşte de, başka telefonda da aynı noktadadırlar.
-const CLAT=.008, CLON=.012, PAL_SEE=500;
-function rnd(y,x,n){let h=Math.imul(y,73856093)^Math.imul(x,19349663)^Math.imul(n,83492791);h=Math.imul(h^h>>>16,0x45d9f3b);h=Math.imul(h^h>>>16,0x45d9f3b);return ((h^h>>>16)>>>0)/2**32;}
-function palAt(y,x){
-  if(rnd(y,x,1)>.75) return null; // her karede yok
-  return {id:y+'_'+x,k:PALS[Math.floor(rnd(y,x,2)*PALS.length)],lat:(y+.15+.7*rnd(y,x,3))*CLAT,lon:(x+.15+.7*rnd(y,x,4))*CLON};
-}
-function palsNear(){
-  const y=Math.floor(pos[0]/CLAT),x=Math.floor(pos[1]/CLON),out=[];
-  for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const p=palAt(y+a,x+b);if(p)out.push(p);}
-  return out;
+// Gidilen yolun ~600 m ilerisine, yol kenarına konur ve telefona kaydedilir: dönüşte aynı yerdedirler.
+const PAL_SEE=500, PAL_HOP=280; let road=[], palTry=0, palBusy=false;
+try{road=JSON.parse(localStorage.getItem('yolCanliYerleri'))||[];}catch{} // {id,k:karakter no,lat,lon}
+function shift(p,deg,m){const q=Math.PI/180;return [p[0]+m*Math.cos(deg*q)/111320,p[1]+m*Math.sin(deg*q)/(111320*Math.cos(p[0]*q))];}
+const palsNear=()=>road.filter(p=>dist(pos,[p.lat,p.lon])<1500).map(p=>({...p,k:PALS[p.k]||PALS[0]}));
+async function plantPal(){
+  if(!pos||!palsOn||heading==null||palBusy||Date.now()<palTry) return;
+  let at,dir=heading;
+  if(nav){ // çizili yolun üstünde
+    const g=nav.s+600; let i=nav.cum.findIndex(x=>x>=g); if(i<1) return;
+    const t=(g-nav.cum[i-1])/((nav.cum[i]-nav.cum[i-1])||1),a=nav.pts[i-1],b=nav.pts[i];
+    at=[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]; dir=bearing(a,b);
+  } else at=shift(pos,heading,600);
+  const gap=Math.max(700,speed*40), free=p=>!road.some(x=>dist(p,[x.lat,x.lon])<gap);
+  if(!free(at)) return;
+  palBusy=true; palTry=Date.now()+8000;
+  try{
+    if(!nav){ // en yakın gerçek yola oturt
+      const x=await fetch(`https://router.project-osrm.org/nearest/v1/driving/${at[1].toFixed(5)},${at[0].toFixed(5)}`,{signal:AbortSignal.timeout(7000)}), w=(await x.json()).waypoints?.[0];
+      if(!w||w.distance>150) return;
+      at=[w.location[1],w.location[0]]; if(!free(at)) return;
+    }
+    const n=road.length, side=shift(at,dir+(n%2?-90:90),9);
+    road.push({id:'y'+Date.now(),k:n%PALS.length,lat:+side[0].toFixed(6),lon:+side[1].toFixed(6)});
+    if(road.length>3000) road.shift();
+    localStorage.setItem('yolCanliYerleri',JSON.stringify(road));
+  }catch{}finally{palBusy=false;}
 }
 let palsOn=true, met={}, shown=null, partyTill=0; const palMarks=new Map();
 try{met=JSON.parse(localStorage.getItem('yolCanlilari2'))||{};}catch{} // id -> son tanışma zamanı
+// Yaklaşma sinyali: 500 m'de başlar, yaklaştıkça sıklaşır; geçince ya da tanışınca susar
+let actx=null, beepAt=0, beepCount=0; const beepMin=new Map();
+function audioOn(){try{actx??=new (window.AudioContext||window.webkitAudioContext)();actx.resume();}catch{}}
+function beep(f){
+  beepCount++; if(!actx) return; const t=actx.currentTime,o=actx.createOscillator(),g=actx.createGain();
+  o.frequency.value=f;o.type='triangle';g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.35,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+.13);
+  o.connect(g).connect(actx.destination);o.start(t);o.stop(t+.15);
+}
+function beepTick(){
+  if(!pos||!palsOn||!voice||Date.now()<beepAt) return;
+  const c=palsNear().map(p=>({p,d:dist(pos,[p.lat,p.lon])})).filter(x=>x.d<PAL_SEE).sort((a,b)=>a.d-b.d);
+  for(const id of beepMin.keys()) if(!c.some(x=>x.p.id===id)) beepMin.delete(id); // uzaklaşınca sıfırla
+  const n=c.find(({p,d})=>{const m=Math.min(d,beepMin.get(p.id)??1e9);beepMin.set(p.id,m);
+    return d<=m+25 && Date.now()-(met[p.id]||0)>300000;}); // uzaklaşılıyorsa ya da yeni tanışıldıysa sessiz
+  if(!n) return;
+  if(n.d>25||speed>1) beep(700+(1-n.d/PAL_SEE)*700);
+  beepAt=Date.now()+Math.max(250,300+n.d/PAL_SEE*1900);
+}
 const palLabel=()=>{$('palBtn').textContent='🐾 '+Object.keys(met).length+' arkadaş';$('palBtn').classList.toggle('off',!palsOn);};
 function drawPal(){ // canlı yakında ama ekran dışındaysa işaretli açı döndürür
   const near=pos&&palsOn?palsNear():[], ids=new Set(near.map(p=>p.id));
@@ -237,7 +273,7 @@ function drawPal(){ // canlı yakında ama ekran dışındaysa işaretli açı d
   if(!v||$('needs').style.display==='block'){el.hidden=true;shown=null;return c[0]&&!v?c[0].a:null;}
   if(shown!==v.p.id){shown=v.p.id;partyTill=0;el.innerHTML=palSvg(v.p.k)+'<span></span>';}
   const party=Date.now()<partyTill, name=v.p.k[0];
-  el.className=party?'got':'';
+  el.className=party?'got':v.d<PAL_HOP?'hop':'';
   el.querySelector('span').textContent=party?name+' arkadaşın oldu! 🎉':
     (met[v.p.id]&&Date.now()-met[v.p.id]>300000?name+': Yine geldin! 👋':name+': Merhaba! 👋')+' '+Math.round(v.d)+' m';
   el.onclick=()=>{met[v.p.id]=Date.now();partyTill=Date.now()+2500;try{localStorage.setItem('yolCanlilari2',JSON.stringify(met));}catch{}palLabel();};
@@ -321,6 +357,7 @@ function onPos(g){
 }
 
 $('askperm').onclick=async()=>{
+  audioOn(); // iOS: ses, dokunuş anında açılmalı
   speechSynthesis.speak(new SpeechSynthesisUtterance(' ')); // iOS: ses, dokunuş anında açılmalı
   const r=[];let cam=false,geo=false;
   const sens=startSensors().then(()=>'✅ Yön sensörü açık',e=>'⚠️ Yön sensörü: '+e.message+' (GPS yönü kullanılacak)'); // iOS: dokunuş anında istenmeli
@@ -334,7 +371,7 @@ $('askperm').onclick=async()=>{
   if(geo){
     onPos(first); // ilk konumu hemen kullan; dururken de arama/anlatım sürsün
     setInterval(drawView,150);
-    fuelTick();setInterval(fuelTick,3000);
+    fuelTick();setInterval(fuelTick,3000);setInterval(plantPal,1500);setInterval(beepTick,100);
     setInterval(()=>{ logPos(); if(!lastSearch) search().then(refreshList); else refreshList(); },5000);
     navigator.geolocation.watchPosition(onPos,e=>status('Konum hatası: '+e.message),{enableHighAccuracy:true,maximumAge:3000});
     setTimeout(()=>{$('perm').style.display='none';map.invalidateSize();},cam?800:2500);
@@ -594,6 +631,7 @@ async function need(name,filter,btn){
 for(const [n,q] of NEEDS){const b=document.createElement('button');b.textContent=n;b.onclick=()=>need(n,q,b);$('cats').append(b);}
 $('needBtn').onclick=()=>{const on=$('needs').style.display!=='block';$('needs').style.display=on?'block':'none';$('needBtn').classList.toggle('off',!on);};
 $('places').onclick=()=>{const on=$('list').style.display!=='block';$('list').style.display=on?'block':'none';$('places').classList.toggle('off',!on);};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&actx)audioOn();});
 addEventListener('resize',()=>map.invalidateSize());
 $('card').onclick=()=>$('card').style.display='none';
 </script>
