@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Yol Rehberi – Agent Earth</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#111;color:#f2f2f2;font-family:system-ui,sans-serif;overflow:hidden}
+  #cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+  #map{position:fixed;right:12px;top:12px;width:38vw;height:38vh;min-width:220px;min-height:200px;border-radius:14px;border:2px solid #fff3;z-index:5}
+  #bar{position:fixed;left:12px;top:12px;z-index:6;display:flex;gap:8px;flex-wrap:wrap;max-width:55vw}
+  button{background:#1e6fd9;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:15px}
+  button.off{background:#555}
+  #status{position:fixed;left:12px;top:64px;z-index:6;font-size:13px;background:#0008;padding:6px 10px;border-radius:8px}
+  #card{position:fixed;left:12px;right:12px;bottom:12px;z-index:6;background:#000c;border-radius:14px;padding:14px;display:none;max-height:40vh;overflow:auto}
+  #card img{float:left;width:96px;height:96px;object-fit:cover;border-radius:10px;margin-right:12px}
+  #card h2{margin:0 0 4px;font-size:19px}
+  #card .d{color:#9cf;font-size:13px;margin-bottom:6px}
+  #card p{margin:0;line-height:1.4;font-size:15px}
+  #list{position:fixed;right:12px;top:calc(38vh + 24px);width:38vw;min-width:220px;z-index:6;max-height:30vh;overflow:auto;font-size:13px}
+  #list div{background:#0009;margin-bottom:4px;padding:6px 8px;border-radius:8px;cursor:pointer}
+</style>
+</head>
+<body>
+<video id="cam" autoplay playsinline muted></video>
+<div id="map"></div>
+<div id="bar">
+  <button id="start">▶ Başlat</button>
+  <button id="voice">🔊 Sesli</button>
+  <button id="follow">📍 Takip</button>
+</div>
+<div id="status">Başlat'a bas: kamera ve konum izni istenecek.</div>
+<div id="list"></div>
+<div id="card"></div>
+
+<script>
+const ANNOUNCE_M = 1500;   // bu mesafeye girince anlat
+const SEARCH_M   = 10000;  // Wikipedia arama yarıçapı
+const REFRESH_M  = 2000;   // bu kadar ilerleyince yeniden ara
+let voice = true, follow = true, pos = null, lastSearch = null;
+const announced = new Set(), places = new Map(), markers = new Map();
+
+const map = L.map('map',{zoomControl:false}).setView([39,35],6);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+const me = L.circleMarker([0,0],{radius:8,color:'#fff',fillColor:'#1e6fd9',fillOpacity:1});
+const $ = id => document.getElementById(id);
+const status = t => $('status').textContent = t;
+
+function dist(a,b){const R=6371e3,r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r;
+  const h=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h));}
+function bearing(a,b){const r=Math.PI/180,y=Math.sin((b[1]-a[1])*r)*Math.cos(b[0]*r),
+  x=Math.cos(a[0]*r)*Math.sin(b[0]*r)-Math.sin(a[0]*r)*Math.cos(b[0]*r)*Math.cos((b[1]-a[1])*r);return (Math.atan2(y,x)/r+360)%360;}
+let heading = null, prev = null;
+function side(p){ // yön bilgisine göre sağ/sol/ileri
+  if(heading==null) return '';
+  const d=((bearing(pos,[p.lat,p.lon])-heading)+540)%360-180;
+  return Math.abs(d)<30?'ileride':Math.abs(d)>150?'arkada':d>0?'sağda':'solda';
+}
+
+async function search(){
+  lastSearch = pos;
+  const u=`https://tr.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${pos[0]}|${pos[1]}&gsradius=${SEARCH_M}&gslimit=50&format=json&origin=*`;
+  try{
+    const j = await (await fetch(u)).json();
+    for(const g of j.query.geosearch){
+      if(places.has(g.pageid)) continue;
+      places.set(g.pageid,{id:g.pageid,title:g.title,lat:g.lat,lon:g.lon});
+      const m=L.marker([g.lat,g.lon]).addTo(map).bindTooltip(g.title);
+      m.on('click',()=>show(places.get(g.pageid),false));
+      markers.set(g.pageid,m);
+    }
+  }catch(e){status('Yer araması başarısız: '+e.message);}
+}
+
+async function show(p, auto){
+  if(!p.summary){
+    try{p.summary = await (await fetch('https://tr.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(p.title))).json();}
+    catch{p.summary={extract:''};}
+  }
+  const s=p.summary, d=Math.round(dist(pos,[p.lat,p.lon])), sd=side(p);
+  $('card').style.display='block';
+  $('card').innerHTML=(s.thumbnail?`<img src="${s.thumbnail.source}">`:'')+
+    `<h2>${p.title}</h2><div class="d">${d<1000?d+' m':(d/1000).toFixed(1)+' km'} ${sd}</div><p>${s.extract||''}</p>`;
+  if(voice && auto){
+    speechSynthesis.cancel();
+    const t=`${sd?sd+', ':''}${(d/1000).toFixed(1)} kilometre mesafede ${p.title}. ${(s.extract||'').split('. ').slice(0,2).join('. ')}`;
+    const u=new SpeechSynthesisUtterance(t); u.lang='tr-TR'; speechSynthesis.speak(u);
+  }
+}
+
+function refreshList(){
+  const arr=[...places.values()].map(p=>({p,d:dist(pos,[p.lat,p.lon])})).sort((a,b)=>a.d-b.d).slice(0,8);
+  $('list').innerHTML='';
+  for(const {p,d} of arr){
+    const el=document.createElement('div');
+    el.textContent=`${(d/1000).toFixed(1)} km · ${p.title} ${side(p)}`;
+    el.onclick=()=>show(p,false); $('list').appendChild(el);
+  }
+  const near=arr.find(x=>x.d<ANNOUNCE_M && !announced.has(x.p.id));
+  if(near){announced.add(near.p.id); show(near.p,true);}
+}
+
+function onPos(g){
+  const c=[g.coords.latitude,g.coords.longitude];
+  if(g.coords.heading!=null && !isNaN(g.coords.heading)) heading=g.coords.heading;
+  else if(prev && dist(prev,c)>15) heading=bearing(prev,c);
+  if(!prev || dist(prev,c)>15) prev=c;
+  pos=c; me.setLatLng(c).addTo(map);
+  if(follow) map.setView(c, Math.max(map.getZoom(),14));
+  status(`Konum: ${c[0].toFixed(5)}, ${c[1].toFixed(5)} · ${places.size} yer` + (g.coords.speed?` · ${Math.round(g.coords.speed*3.6)} km/s`:''));
+  if(!lastSearch || dist(lastSearch,c)>REFRESH_M) search().then(refreshList); else refreshList();
+}
+
+$('start').onclick=async()=>{
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+    $('cam').srcObject=s;
+  }catch(e){status('Kamera açılamadı: '+e.message);}
+  if(!navigator.geolocation) return status('Bu cihazda GPS yok.');
+  navigator.geolocation.watchPosition(onPos,e=>status('Konum hatası: '+e.message),{enableHighAccuracy:true,maximumAge:3000});
+  speechSynthesis.speak(new SpeechSynthesisUtterance('')); // iOS için sesi aç
+  $('start').style.display='none';
+};
+$('voice').onclick=()=>{voice=!voice;$('voice').classList.toggle('off',!voice);if(!voice)speechSynthesis.cancel();};
+$('follow').onclick=()=>{follow=!follow;$('follow').classList.toggle('off',!follow);};
+$('card').onclick=()=>$('card').style.display='none';
+</script>
+</body>
+</html>
