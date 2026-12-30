@@ -26,6 +26,16 @@
   #list div{background:#0009;margin-bottom:4px;padding:6px 8px;border-radius:8px;cursor:pointer}
   #bar button{padding:10px 9px;font-size:13px;white-space:nowrap}
   #needs{position:fixed;left:10px;right:10px;bottom:calc(var(--mh) + 20px);z-index:8;background:#000d;border-radius:14px;padding:10px;display:none;max-height:46vh;overflow:auto}
+  #log{position:fixed;left:10px;right:10px;top:58px;bottom:calc(var(--mh) + 20px);z-index:9;background:#000e;border-radius:14px;padding:12px;display:none;overflow:auto}
+  #log header{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+  #log header button,#log select{padding:9px 11px;font-size:13px;border-radius:10px}
+  #log select{background:#333;color:#fff;border:0;max-width:100%}
+  #logInfo{font-size:13px;color:#9cf;margin-bottom:6px}
+  #logList>div{display:flex;align-items:center;gap:6px;border-bottom:1px solid #fff2;padding:4px 0}
+  #logList time{font-size:13px;flex:none;width:44px}
+  #logList input{flex:1;min-width:0;background:none;border:0;color:#fff;font-size:16px;padding:8px 2px}
+  #logList button{background:none;padding:8px}
+  #logOut{width:100%;height:130px;background:#222;color:#fff;border:0;border-radius:8px;font-size:16px;margin-top:8px}
   #cats{display:flex;flex-wrap:wrap;gap:6px}
   #cats button{background:#333;font-size:14px;padding:9px 11px}
   #cats button.on{background:#1e6fd9}
@@ -71,12 +81,14 @@
   <button id="needBtn" class="off">🧳 İhtiyaç</button>
 </div>
 <div id="status">Konum bekleniyor…</div>
-<div id="row2"><button id="whatBtn">🔎 Burada ne var?</button><button id="palBtn"></button></div>
+<div id="row2"><button id="whatBtn">🔎 Burada ne var?</button><button id="palBtn"></button><button id="markBtn">📌 Burayı işaretle</button><button id="logBtn" class="off">📓 Günlük</button></div>
 <div id="compass"><svg viewBox="0 0 100 100">
   <circle cx="50" cy="50" r="44" fill="#000a" stroke="#fff8" stroke-width="2"/>
   <g id="rose" fill="#fff" font-size="15" font-weight="700" text-anchor="middle"><text x="50" y="24" fill="#ff6b5e">K</text><text x="84" y="55">D</text><text x="50" y="89">G</text><text x="16" y="55">B</text>
     <path id="car" d="M50 28 L60 62 L50 55 L40 62Z" fill="#ffd84a" visibility="hidden"/></g>
   <path d="M50 13 L44 1 L56 1Z" fill="#5aa9ff"/></svg><div id="going">🚗 —</div></div>
+<div id="log"><header><select id="trips" aria-label="Yolculuk"></select><button id="recBtn">🔴 Video kaydım başladı</button><button id="chapBtn">🎬 Video bölümleri</button><button id="sumBtn">📋 Özet</button><button id="newBtn">➕ Yeni yolculuk</button><button id="logX">✕ Kapat</button></header>
+  <div id="logInfo"></div><div id="logList"></div><textarea id="logOut" readonly hidden></textarea></div>
 <div id="needs"><div id="cats"></div><div id="res"></div></div>
 <div id="list"></div>
 <div id="card"></div>
@@ -296,7 +308,7 @@ function onPos(g){
   if(!prev || dist(prev,c)>15) prev=c;
   pos=c; me.setLatLng(c).addTo(map);
   if(follow) map.setView(c, Math.max(map.getZoom(),14));
-  speed=g.coords.speed||0;
+  speed=g.coords.speed||0; logPos();
   if(!lastSearch || dist(lastSearch,c)>REFRESH_M) search().then(refreshList); else refreshList();
 }
 
@@ -314,13 +326,85 @@ $('askperm').onclick=async()=>{
   if(geo){
     onPos(first); // ilk konumu hemen kullan; dururken de arama/anlatım sürsün
     setInterval(drawView,150);
-    setInterval(()=>{ if(!lastSearch) search().then(refreshList); else refreshList(); },5000);
+    setInterval(()=>{ logPos(); if(!lastSearch) search().then(refreshList); else refreshList(); },5000);
     navigator.geolocation.watchPosition(onPos,e=>status('Konum hatası: '+e.message),{enableHighAccuracy:true,maximumAge:3000});
     setTimeout(()=>{$('perm').style.display='none';map.invalidateSize();},cam?800:2500);
   } else $('permres').innerHTML+='<br><br>Konum izni olmadan uygulama çalışamaz. Bu sayfa izinleri engelliyorsa uygulamayı doğrudan HTTPS adresinden aç.';
 };
 $('voice').onclick=()=>{voice=!voice;$('voice').classList.toggle('off',!voice);if(!voice)speechSynthesis.cancel();};
 $('follow').onclick=()=>{follow=!follow;$('follow').classList.toggle('off',!follow);};
+// --- Yolculuk günlüğü: yalnızca bu telefonda saklanır ---
+// kayıt: {t, k:'yer'|'pin'|'rec', n:ad, la, lo}; iz: [zaman,enlem,boylam]
+let trips=[], logSel=-1, lastPlaceLog=0;
+try{trips=JSON.parse(localStorage.getItem('yolGunlugu'))||[];}catch{}
+const trip=()=>trips[trips.length-1];
+function saveLog(){try{localStorage.setItem('yolGunlugu',JSON.stringify(trips));return true;}catch{return false;}}
+function newTrip(){trips.push({start:Date.now(),last:Date.now(),ev:[],track:[]});if(trips.length>30)trips.shift();logSel=-1;}
+function curTrip(){ // 6 saat aradan sonra kendiliğinden yeni yolculuk
+  if(!trip()||Date.now()-trip().last>6*3600e3) newTrip();
+  return trip();
+}
+function logPos(){
+  const t=curTrip(), l=t.track[t.track.length-1], now=Date.now();
+  t.last=now; let ch=false;
+  if(!l||dist([l[1],l[2]],pos)>150){t.track.push([now,+pos[0].toFixed(5),+pos[1].toFixed(5)]);if(t.track.length>4000)t.track=t.track.filter((_,i)=>i%2===0);ch=true;}
+  if(now-lastPlaceLog>60000){ // geçilen yer: 800 m içinde, bu yolculukta ilk kez, dakikada en çok bir
+    const p=[...places.values()].map(p=>({p,d:dist(pos,[p.lat,p.lon])})).filter(x=>x.d<800&&!t.ev.some(e=>e.k==='yer'&&e.id===x.p.id)).sort((a,b)=>a.d-b.d)[0];
+    if(p){t.ev.push({t:now,k:'yer',id:p.p.id,n:p.p.title,la:p.p.lat,lo:p.p.lon});lastPlaceLog=now;ch=true;}
+  }
+  if(ch){saveLog(); if($('log').style.display==='block'&&!$('logList').contains(document.activeElement)) drawLog();}
+}
+const hm=t=>new Date(t).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
+const day=t=>new Date(t).toLocaleDateString('tr-TR',{day:'numeric',month:'long'});
+const kmOf=t=>t.track.reduce((s,p,i,a)=>i?s+dist([a[i-1][1],a[i-1][2]],[p[1],p[2]]):0,0)/1000;
+const ICON={yer:'🏛️',pin:'📌',rec:'🔴'};
+const selTrip=()=>trips[logSel<0?trips.length-1:logSel];
+function drawLog(){
+  const t=selTrip(); $('logOut').hidden=true;
+  $('trips').replaceChildren(...trips.map((x,i)=>{const o=document.createElement('option');o.value=i;o.textContent=day(x.start)+' '+hm(x.start);o.selected=x===t;return o;}).reverse());
+  $('logList').replaceChildren();
+  if(!t){$('logInfo').textContent='Henüz yolculuk yok.';return;}
+  $('logInfo').textContent=`${hm(t.start)} – ${hm(t.last)} · ${kmOf(t).toFixed(1).replace('.',',')} km · ${t.ev.filter(e=>e.k==='pin').length} işaret · ${t.ev.filter(e=>e.k==='yer').length} yer`;
+  for(const e of t.ev){
+    const row=document.createElement('div'),tm=document.createElement('time'),ic=document.createElement('span'),inp=document.createElement('input'),x=document.createElement('button');
+    tm.textContent=hm(e.t);ic.textContent=ICON[e.k];inp.value=e.n;inp.setAttribute('aria-label','Ad veya not');
+    inp.onchange=()=>{e.n=inp.value.trim()||e.n;inp.value=e.n;saveLog();};
+    x.textContent='🗑';x.setAttribute('aria-label','Sil');x.onclick=()=>{t.ev.splice(t.ev.indexOf(e),1);saveLog();drawLog();};
+    row.append(tm,ic,inp,x);$('logList').append(row);
+  }
+  if(!t.ev.length) $('logList').textContent='Yola çıkınca geçtiğin yerler buraya kendiliğinden yazılır.';
+}
+function chapters(t){ // YouTube kuralı: 0:00 ile başlar, en az 3 bölüm, her biri en az 10 sn
+  const rec=t.ev.filter(e=>e.k==='rec').pop();
+  if(!rec) return 'Önce "🔴 Video kaydım başladı" düğmesine, kaydı başlattığın anda basmalısın. Bölüm süreleri o ana göre hesaplanır.';
+  const out=[['0:00','Başlangıç']]; let prev=0;
+  for(const e of t.ev.filter(e=>e.k!=='rec'&&e.t>rec.t).sort((a,b)=>a.t-b.t)){
+    const s=Math.floor((e.t-rec.t)/1000); if(s-prev<10) continue; prev=s;
+    const h=Math.floor(s/3600),m=Math.floor(s%3600/60),q=String(s%60).padStart(2,'0');
+    out.push([h?`${h}:${String(m).padStart(2,'0')}:${q}`:`${m}:${q}`,e.n]);
+  }
+  return out.map(x=>x.join(' ')).join('\n')+(out.length<3?'\n\n(YouTube bölümleri göstermek için en az 3 satır ister.)':'');
+}
+const summary=t=>[`${day(t.start)} yolculuğu, ${kmOf(t).toFixed(1).replace('.',',')} km`,...t.ev.filter(e=>e.k!=='rec').map(e=>`${hm(e.t)} ${ICON[e.k]} ${e.n}`+(e.la!=null?` https://www.google.com/maps?q=${e.la},${e.lo}`:''))].join('\n');
+async function give(btn,text){
+  const o=$('logOut');o.hidden=false;o.value=text;const old=btn.textContent;
+  try{await navigator.clipboard.writeText(text);btn.textContent='✅ Kopyalandı';}catch{o.focus();o.select();btn.textContent='Metni seçip kopyala';}
+  setTimeout(()=>btn.textContent=old,2000); o.scrollIntoView();
+}
+$('markBtn').onclick=()=>{
+  const b=$('markBtn'), say=x=>{b.textContent=x;setTimeout(()=>b.textContent='📌 Burayı işaretle',2000);};
+  if(!pos) return say('Konum bekleniyor');
+  const near=[...places.values()].map(p=>({p,d:dist(pos,[p.lat,p.lon])})).sort((a,b)=>a.d-b.d)[0];
+  curTrip().ev.push({t:Date.now(),k:'pin',n:near&&near.d<3000?near.p.title+' yakını':'İşaretli yer',la:+pos[0].toFixed(5),lo:+pos[1].toFixed(5)});
+  say(saveLog()?'✅ İşaretlendi':'⚠️ Kaydedilemedi'); drawLog();
+};
+$('logBtn').onclick=$('logX').onclick=()=>{const on=$('log').style.display!=='block';$('log').style.display=on?'block':'none';$('logBtn').classList.toggle('off',!on);if(on)drawLog();};
+$('trips').onchange=e=>{logSel=+e.target.value===trips.length-1?-1:+e.target.value;drawLog();};
+$('recBtn').onclick=()=>{logSel=-1;curTrip().ev.push({t:Date.now(),k:'rec',n:'Video kaydı başladı'});saveLog();drawLog();};
+$('chapBtn').onclick=e=>{const t=selTrip();if(t)give(e.target,chapters(t));};
+$('sumBtn').onclick=e=>{const t=selTrip();if(t)give(e.target,summary(t));};
+$('newBtn').onclick=()=>{newTrip();saveLog();drawLog();};
+
 // --- Yolcu ihtiyaçları (OpenStreetMap / Overpass) ---
 const NEEDS=[
   ['⛽ Benzin','["amenity"="fuel"]'],['🔌 Şarj','["amenity"="charging_station"]'],

@@ -17,21 +17,19 @@
 - Eğlence: haritada sabit yerlerde bekleyen, yaklaşınca el sallayan özgün yol canlıları; dönüşte aynı yerdeler
 - "Burada ne var?": konum ve bakış yönüyle öndeki yerleri bulup söyler (görüntü tanıma değil)
 - İhtiyaç araması: benzin, şarj, tuvalet, yemek, kafe, mola, market, eczane, hastane, ATM, otel, tamirci (OpenStreetMap)
+- Yolculuk günlüğü, tek dokunuşla işaretleme ve YouTube için hazır video bölümleri
 
 ## Gezginler için sıradaki
 
 | Özellik | Ne işe yarar | Ek maliyet |
 |---|---|---|
-| Yolculuk günlüğü | Geçilen yerler ve saatleri kendiliğinden kaydedilir | Yok |
-| "Burayı işaretle" düğmesi | Tek dokunuşla konum, saat ve not | Yok |
-| Video bölümleri | Günlükten YouTube açıklamasına yapıştırılacak bölüm listesi | Yok |
 | Yer etiketli video kaydı | Yer adı ve pusula görüntünün üstüne işlenir | Yok, telefonda işlenir |
 | Yapay zekâ ile anlatım metni | Günlükten hazır seslendirme metni | Ücretli servis ve küçük sunucu |
 
 ## Uygulamaya giden yol
 
 1. **Şimdi:** web sayfası olarak yolda dene.
-2. **Sonra:** günlük, işaretleme ve video bölümleri; birkaç gezginle deneme.
+2. **Sonra:** yer etiketli video kaydı; birkaç gezginle deneme.
 3. **Tutarsa:** ana ekrana eklenen sürüm, ardından App Store / Google Play.
 
 ## Bilinen sınırlar
