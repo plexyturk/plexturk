@@ -11,10 +11,10 @@
   html,body{margin:0;height:100%;background:#111;color:#f2f2f2;font-family:system-ui,sans-serif;overflow:hidden}
   #cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
   #map{position:fixed;right:12px;top:12px;width:38vw;height:38vh;min-width:220px;min-height:200px;border-radius:14px;border:2px solid #fff3;z-index:5}
-  #bar{position:fixed;left:12px;top:12px;z-index:6;display:flex;gap:8px;flex-wrap:wrap;max-width:55vw}
+  #bar{position:fixed;left:12px;top:12px;z-index:6;display:flex;gap:8px;flex-wrap:wrap;max-width:calc(100vw - max(38vw,220px) - 36px)}
   button{background:#1e6fd9;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:15px}
   button.off{background:#555}
-  #status{position:fixed;left:12px;top:64px;z-index:6;font-size:13px;background:#0008;padding:6px 10px;border-radius:8px}
+  #status{position:fixed;left:12px;top:112px;max-width:calc(100vw - max(38vw,220px) - 36px);z-index:6;font-size:13px;background:#0008;padding:6px 10px;border-radius:8px}
   #card{position:fixed;left:12px;right:12px;bottom:12px;z-index:6;background:#000c;border-radius:14px;padding:14px;display:none;max-height:40vh;overflow:auto}
   #card img{float:left;width:96px;height:96px;object-fit:cover;border-radius:10px;margin-right:12px}
   #card h2{margin:0 0 4px;font-size:19px}
@@ -132,10 +132,12 @@ $('askperm').onclick=async()=>{
   if(!window.isSecureContext) r.push('⚠️ Sayfa güvenli (HTTPS) bağlantıda değil, izinler verilemez.');
   try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});$('cam').srcObject=s;cam=true;r.push('✅ Kamera izni verildi');}
   catch(e){r.push('❌ Kamera: '+e.name+' – '+e.message);}
-  try{await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{enableHighAccuracy:true,timeout:15000}));geo=true;r.push('✅ Konum izni verildi');}
+  let first;try{first=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{enableHighAccuracy:true,timeout:15000}));geo=true;r.push('✅ Konum izni verildi');}
   catch(e){r.push('❌ Konum: '+(e.message||e.code));}
   $('permres').innerHTML=r.join('<br>');
   if(geo){
+    onPos(first); // ilk konumu hemen kullan; dururken de arama/anlatım sürsün
+    setInterval(()=>{ if(!lastSearch) search().then(refreshList); else refreshList(); },5000);
     navigator.geolocation.watchPosition(onPos,e=>status('Konum hatası: '+e.message),{enableHighAccuracy:true,maximumAge:3000});
     setTimeout(()=>{$('perm').style.display='none';map.invalidateSize();},cam?800:2500);
   } else $('permres').innerHTML+='<br><br>Konum izni olmadan uygulama çalışamaz. Bu sayfa izinleri engelliyorsa uygulamayı doğrudan HTTPS adresinden aç.';
