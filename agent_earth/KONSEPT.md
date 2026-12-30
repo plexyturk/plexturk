@@ -15,6 +15,7 @@
 - Yaklaşınca Türkçe sesli anlatım (Wikipedia)
 - Pusula: telefonun baktığı yön ve arabanın gidiş yönü
 - Eğlence: haritada sabit yerlerde bekleyen, yaklaşınca el sallayan özgün yol canlıları; dönüşte aynı yerdeler
+- "Burada ne var?": konum ve bakış yönüyle öndeki yerleri bulup söyler (görüntü tanıma değil)
 - İhtiyaç araması: benzin, şarj, tuvalet, yemek, kafe, mola, market, eczane, hastane, ATM, otel, tamirci (OpenStreetMap)
 
 ## Gezginler için sıradaki

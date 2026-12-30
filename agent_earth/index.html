@@ -49,7 +49,9 @@
   #pal svg{width:100%;height:100%;animation:bob 1.4s ease-in-out infinite}
   #pal.got svg{animation:joy .5s ease-in-out 4}
   #pal span{position:absolute;left:50%;top:100%;transform:translateX(-50%);white-space:nowrap;background:#000c;border-radius:12px;padding:4px 10px;font-size:13px}
-  #palBtn{position:fixed;left:10px;top:90px;z-index:6;padding:7px 11px;font-size:13px}
+  #row2{position:fixed;left:10px;top:90px;z-index:6;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100vw - 110px)}
+  #row2 button{padding:9px 11px;font-size:13px}
+  #whatBtn{background:#ffd84a;color:#111;font-weight:700}
   #pal .arm{transform-origin:80px 62px;animation:wave .6s ease-in-out infinite alternate}
   @keyframes wave{from{transform:rotate(-18deg)}to{transform:rotate(28deg)}}
   @keyframes bob{50%{transform:translateY(-10px) rotate(3deg)}}
@@ -69,7 +71,7 @@
   <button id="needBtn" class="off">🧳 İhtiyaç</button>
 </div>
 <div id="status">Konum bekleniyor…</div>
-<button id="palBtn"></button>
+<div id="row2"><button id="whatBtn">🔎 Burada ne var?</button><button id="palBtn"></button></div>
 <div id="compass"><svg viewBox="0 0 100 100">
   <circle cx="50" cy="50" r="44" fill="#000a" stroke="#fff8" stroke-width="2"/>
   <g id="rose" fill="#fff" font-size="15" font-weight="700" text-anchor="middle"><text x="50" y="24" fill="#ff6b5e">K</text><text x="84" y="55">D</text><text x="50" y="89">G</text><text x="16" y="55">B</text>
@@ -328,17 +330,60 @@ const NEEDS=[
   ['🏥 Hastane','["amenity"="hospital"]'],['🏧 ATM','["amenity"="atm"]'],
   ['🛏️ Otel','["tourism"~"^(hotel|guest_house|motel|hostel)$"]'],['🔧 Tamirci','["shop"="car_repair"]']];
 const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'];
-async function osm(filter,radius){
-  const q=`[out:json][timeout:12];nwr${filter}(around:${radius},${pos[0].toFixed(3)},${pos[1].toFixed(3)});out center tags 400;`;
-  let err;
-  for(const u of OVERPASS) try{
+async function osm(filter,radius,dec=3){
+  const q=`[out:json][timeout:12];nwr${filter}(around:${radius},${pos[0].toFixed(dec)},${pos[1].toFixed(dec)});out center tags 400;`;
+  const ask=async u=>{
     const res=await fetch(u,{method:'POST',body:new URLSearchParams({data:q}),signal:AbortSignal.timeout(14000)});
-    if(!res.ok) throw new Error('HTTP '+res.status);
+    if(!res.ok) throw new Error('sunucu yoğun');
     const j=await res.json(); if(j.remark&&!j.elements.length) throw new Error('sunucu yoğun');
     return j.elements;
-  }catch(e){err=e;}
-  throw err;
+  };
+  // yedek sunucu yalnızca ilki hata verirse ya da 4 sn'de yanıtlamazsa sorulur
+  const first=ask(OVERPASS[0]);
+  const second=new Promise((ok,no)=>{let done=false;const go=()=>{if(!done){done=true;ask(OVERPASS[1]).then(ok,no);}};
+    const t=setTimeout(go,4000); first.then(()=>{done=true;clearTimeout(t);},go);});
+  try{return await Promise.any([first,second]);}catch{throw new Error('harita sunucusu yanıt vermedi');}
 }
+// --- Burada ne var? Konum + bakış yönü ile önündeki yerleri bulur ---
+const KIND={restaurant:'restoran',fast_food:'hızlı yemek',cafe:'kafe',bar:'bar',pub:'bar',fuel:'benzinlik',pharmacy:'eczane',hospital:'hastane',clinic:'klinik',doctors:'doktor',dentist:'diş hekimi',school:'okul',kindergarten:'anaokulu',university:'üniversite',bank:'banka',place_of_worship:'ibadethane',townhall:'belediye binası',library:'kütüphane',theatre:'tiyatro',cinema:'sinema',police:'polis',fire_station:'itfaiye',post_office:'postane',parking:'otopark',supermarket:'süpermarket',bakery:'fırın',hairdresser:'kuaför',clothes:'giyim mağazası',car:'araba galerisi',car_repair:'oto tamirci',hotel:'otel',museum:'müze',attraction:'turistik yer',artwork:'sanat eseri',viewpoint:'manzara noktası',monument:'anıt',memorial:'anıt',castle:'kale',ruins:'kalıntı',church:'kilise',park:'park',nature_reserve:'doğa koruma alanı',sports_centre:'spor merkezi',pitch:'spor sahası',stadium:'stadyum',water:'göl/su',wood:'orman',peak:'tepe',station:'istasyon',tower:'kule'};
+const KEYS=['historic','tourism','amenity','shop','leisure','natural','railway','man_made','craft','office','building'];
+const KEYTR={historic:'tarihî yer',tourism:'turistik yer',shop:'mağaza',office:'ofis',craft:'atölye',building:'bina',leisure:'dinlenme yeri'};
+function kind(t){for(const k of KEYS) if(t[k]) return KIND[t[k]]||KEYTR[k]||'yer';return 'yer';}
+let whatBusy=false, whatLast=null;
+$('whatBtn').onclick=async()=>{
+  if(whatBusy) return; whatBusy=true;
+  if(voice){speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(' '));} // iOS: dokunuş anında
+  const card=$('card'),h2=document.createElement('h2'),body=document.createElement('p'); card.replaceChildren(h2,body); card.style.display='block';
+  const f=facing(), at=pos; // basıldığı andaki yön ve konum
+  h2.textContent='Burada ne var?'; lastTalk=Date.now()+15000; // otomatik anlatım araya girmesin
+  try{
+    if(!at){body.textContent='Önce konum gelmeli.';return;}
+    body.textContent='Bakıyorum…';
+    if(!whatLast||dist(whatLast.at,at)>80) whatLast={at,els:await osm(`["name"][~"^(${KEYS.join('|')})$"~"."]`,350,5)};
+    const els=whatLast.els, rank=e=>e.d-(e.t.historic||e.t.tourism?150:0); // görülecek yerler öne
+    const all=els.map(e=>({t:e.tags,lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon})).filter(e=>e.lat!=null)
+      .map(e=>({...e,d:dist(at,[e.lat,e.lon]),a:f==null?0:turn(bearing(at,[e.lat,e.lon]),f)})).filter(e=>e.d<=400).sort((a,b)=>rank(a)-rank(b));
+    const seenN=new Set(), uniq=all.filter(e=>!seenN.has(e.t.name)&&seenN.add(e.t.name));
+    const front=f==null?[]:uniq.filter(e=>Math.abs(e.a)<=35), list=(front.length?front:uniq).slice(0,5);
+    if(!list.length){body.textContent='350 metre içinde haritada kayıtlı bir yer yok.';}
+    else{
+      h2.textContent=front.length?'Baktığın yönde':'Yakınında';
+      body.replaceChildren(...list.map(e=>{const l=document.createElement('div');l.textContent=`• ${e.t.name} (${kind(e.t)}), ${Math.round(e.d)} m`;return l;}));
+    }
+    if(voice){const u=new SpeechSynthesisUtterance(list.length?h2.textContent+': '+list.slice(0,3).map(e=>`${e.t.name}, ${kind(e.t)}, ${Math.round(e.d/10)*10} metre`).join('. '):body.textContent);u.lang='tr-TR';speechSynthesis.speak(u);}
+  }catch(e){ // harita sunucusu yoksa: yüklenmiş Wikipedia yerlerinden, 3 km içinde
+    const l=[...places.values()].map(p=>({p,d:dist(at,[p.lat,p.lon]),a:f==null?0:turn(bearing(at,[p.lat,p.lon]),f)}))
+      .filter(x=>x.d<3000&&Math.abs(x.a)<=35).sort((a,b)=>a.d-b.d).slice(0,3);
+    const km=d=>d<1000?Math.round(d)+' metre':(d/1000).toFixed(1).replace('.',',')+' kilometre';
+    if(!l.length) body.textContent='Harita sunucusu şu an yoğun, biraz sonra tekrar dokun.';
+    else{
+      h2.textContent=f==null?'Çevrende':'Bu yönde ileride';
+      body.replaceChildren(...l.map(x=>{const n=document.createElement('div');n.textContent=`• ${x.p.title}${x.p.desc?' ('+x.p.desc+')':''}, ${km(x.d)}`;return n;}));
+    }
+    if(voice){const u=new SpeechSynthesisUtterance(l.length?h2.textContent+': '+l.map(x=>x.p.title+', '+km(x.d)).join('. '):body.textContent);u.lang='tr-TR';speechSynthesis.speak(u);}
+  }
+  finally{whatBusy=false;}
+};
 let needSeq=0;
 async function need(name,filter,btn){
   const my=++needSeq, box=$('res');
