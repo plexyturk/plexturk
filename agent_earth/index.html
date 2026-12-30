@@ -33,7 +33,15 @@
   #res small{color:#9cf;display:block}
   #res a{color:#fff;background:#1e6fd9;border-radius:8px;padding:9px 11px;text-decoration:none;white-space:nowrap}
   #tags{position:fixed;inset:0;z-index:4;pointer-events:none;overflow:hidden}
-  #tags div{position:absolute;transform:translateX(-50%);background:#000a;border:1px solid #fff6;border-radius:16px;padding:6px 10px;font-size:14px;max-width:46vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:auto;cursor:pointer}
+  .pin{position:absolute;width:0;height:0}
+  .pin i{position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:#ffd84a;border:2px solid #fff;box-shadow:0 0 0 5px #ffd84a55}
+  .pin u{position:absolute;left:-1px;bottom:7px;width:2px;background:#fff}
+  .pin b{position:absolute;width:44vw;max-width:240px;transform:translateX(-50%);height:52px;background:#000c;border:1px solid #fff9;border-radius:12px;padding:6px 10px;font-weight:400;font-size:12px;line-height:1.35;pointer-events:auto;cursor:pointer}
+  .pin b *{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pin strong{font-size:14px}
+  .edge{position:absolute;top:62%;max-width:38vw;background:#ffd84a;color:#111;border-radius:16px;padding:7px 11px;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #eL{left:8px}#eR{right:8px}
+  @media(orientation:landscape){.edge{top:42%}}
   #compass{position:fixed;right:10px;top:58px;z-index:5;width:84px;text-align:center;font-size:12px;line-height:1.3;text-shadow:0 0 4px #000,0 0 4px #000}
   #compass svg{width:84px;height:84px;display:block}
   .me{width:44px;height:44px}
@@ -41,7 +49,7 @@
 </head>
 <body>
 <video id="cam" autoplay playsinline muted></video>
-<div id="tags"></div>
+<div id="tags"><div id="eL" class="edge" hidden></div><div id="eR" class="edge" hidden></div></div>
 <div id="map"></div>
 <div id="bar">
   <button id="voice">🔊 Sesli</button>
@@ -88,6 +96,7 @@ let heading = null, prev = null;
 
 // --- Telefon sensörleri: arka kameranın baktığı pusula yönü ---
 const FOV = 60;            // etiketlerin göründüğü yaklaşık açı
+let tilt = 0; // kameranın ufka göre eğimi (+ yukarı)
 let look = null, lookAt = 0; // derece (0 = kuzey), son ölçüm zamanı
 const lookOk = () => look!=null && Date.now()-lookAt<3000;
 const facing = () => lookOk() ? look : heading; // sensör yoksa GPS gidiş yönü
@@ -105,6 +114,7 @@ function onOrient(e){
     if(e.webkitCompassAccuracy>=0) h=(e.webkitCompassHeading+(screen.orientation?.angle||0)+360)%360;
   } else if(e.absolute && e.alpha!=null) h=cameraHeading(e.alpha,e.beta,e.gamma); // Android
   if(h==null) return;
+  if(e.beta!=null){const q=Math.PI/180,t=Math.asin(-Math.cos(e.beta*q)*Math.cos(e.gamma*q))/q; tilt+=(t-tilt)*.2;}
   look = lookOk() ? (look+turn(h,look)*.2+360)%360 : h; // titremeyi yumuşat
   lookAt = Date.now();
 }
@@ -125,15 +135,31 @@ function drawView(){
   if(heading!=null) $('car').setAttribute('transform',`rotate(${heading} 50 50)`);
   $('going').textContent='🚗 '+(heading==null?'yön yok':dirName(heading));
   const seen=new Set();
-  if(pos && lookOk()) [...places.values()]
-    .map(p=>({p,d:dist(pos,[p.lat,p.lon]),a:turn(bearing(pos,[p.lat,p.lon]),look)}))
-    .filter(x=>Math.abs(x.a)<FOV/2).sort((a,b)=>a.d-b.d).slice(0,4)
-    .forEach(({p,d,a},i)=>{
+  $('eL').hidden=$('eR').hidden=true;
+  if(pos && lookOk()){
+    const W=innerWidth,H=innerHeight;
+    const y=Math.max(.34*H,Math.min(.56*H,H*(.5+tilt/70))); // ufuk çizgisi
+    const max=Math.max(1,Math.min(3,Math.floor((y-120-24)/58)));
+    const all=[...places.values()].map(p=>({p,d:dist(pos,[p.lat,p.lon]),a:turn(bearing(pos,[p.lat,p.lon]),look)})).sort((a,b)=>a.d-b.d);
+    const km=d=>d<1000?Math.round(d)+' m':(d/1000).toFixed(1)+' km';
+    all.filter(x=>Math.abs(x.a)<FOV/2).slice(0,max).forEach(({p,d,a},i)=>{
       let el=tagEls.get(p.id);
-      if(!el){el=document.createElement('div');el.onclick=()=>show(p,false);$('tags').appendChild(el);tagEls.set(p.id,el);}
-      el.textContent=`${p.title} · ${d<1000?Math.round(d)+' m':(d/1000).toFixed(1)+' km'}`;
-      el.style.left=50+a/FOV*100+'%'; el.style.top=`calc(168px + ${i*42}px)`; seen.add(p.id);
+      if(!el){
+        el=document.createElement('div');el.className='pin';el.innerHTML='<u></u><i></i><b><strong></strong><span></span></b>';
+        el.querySelector('b').onclick=()=>show(p,false);el.querySelector('strong').textContent=p.title;
+        $('tags').appendChild(el);tagEls.set(p.id,el);
+      }
+      const x=(.5+a/FOV)*W, half=Math.min(.22*W,120)+6, stem=20+i*58, bub=el.querySelector('b');
+      el.style.left=x+'px';el.style.top=y+'px';el.style.zIndex=3-i;
+      el.querySelector('u').style.height=stem+'px';bub.style.bottom=stem+7+'px';
+      bub.style.left=Math.max(half,Math.min(W-half,x))-x+'px'; // baloncuk ekrandan taşmasın
+      el.querySelector('span').textContent=km(d)+(p.desc?' · '+p.desc:'');
+      seen.add(p.id);
     });
+    const L=all.find(x=>x.a<=-FOV/2), R=all.find(x=>x.a>=FOV/2);
+    if(L){$('eL').hidden=false;$('eL').textContent='◀ '+L.p.title;}
+    if(R){$('eR').hidden=false;$('eR').textContent=R.p.title+' ▶';}
+  }
   for(const [id,el] of tagEls) if(!seen.has(id)){el.remove();tagEls.delete(id);}
   if(pos && Date.now()>retryAt) status((h==null?'Yön bekleniyor':`${lookOk()?'🧭 Bakış':'🚗 Gidiş'}: ${dirName(h)} ${Math.round(h)%360}°`)+` · ${places.size} yer`+(speed?` · ${Math.round(speed*3.6)} km/s`:''));
 }
@@ -160,6 +186,9 @@ async function search(){
       markers.set(g.pageid,m);
     }
     lastSearch = at;
+    const need=[...places.values()].filter(p=>p.desc===undefined).slice(0,50);
+    if(need.length) fetch('https://tr.wikipedia.org/w/api.php?action=query&prop=description&format=json&origin=*&pageids='+need.map(p=>p.id).join('|'))
+      .then(x=>x.json()).then(k=>{for(const p of need) p.desc=k.query?.pages?.[p.id]?.description||'';}).catch(()=>{});
   }catch(e){retryAt=Date.now()+20000; status('Yer araması başarısız, 20 sn sonra yeniden denenecek: '+e.message);}
   finally{searching=false;}
 }

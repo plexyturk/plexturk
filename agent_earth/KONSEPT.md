@@ -11,7 +11,7 @@
 
 ## Bugün çalışan
 
-- Kamera üstünde, bakılan yöndeki yerlerin adı ve mesafesi
+- Kamera üstünde nokta ve baloncukla yer adı, mesafe ve kısa bilgi; ekran dışındakiler için yön oku
 - Yaklaşınca Türkçe sesli anlatım (Wikipedia)
 - Pusula: telefonun baktığı yön ve arabanın gidiş yönü
 - İhtiyaç araması: benzin, şarj, tuvalet, yemek, kafe, mola, market, eczane, hastane, ATM, otel, tamirci (OpenStreetMap)
