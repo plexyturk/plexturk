@@ -28,11 +28,10 @@
 <video id="cam" autoplay playsinline muted></video>
 <div id="map"></div>
 <div id="bar">
-  <button id="start" style="display:none">▶ Başlat</button>
   <button id="voice">🔊 Sesli</button>
   <button id="follow">📍 Takip</button>
 </div>
-<div id="status">Başlat'a bas: kamera ve konum izni istenecek.</div>
+<div id="status">Konum bekleniyor…</div>
 <div id="list"></div>
 <div id="card"></div>
 <div id="perm" style="position:fixed;inset:0;z-index:20;background:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center">
@@ -66,11 +65,14 @@ function side(p){ // yön bilgisine göre sağ/sol/ileri
   return Math.abs(d)<30?'ileride':Math.abs(d)>150?'arkada':d>0?'sağda':'solda';
 }
 
+let searching=false, retryAt=0, lastTalk=0;
 async function search(){
-  lastSearch = pos;
+  if(searching || Date.now()<retryAt) return;
+  searching=true; const at=pos;
   const u=`https://tr.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${pos[0]}|${pos[1]}&gsradius=${SEARCH_M}&gslimit=50&format=json&origin=*`;
   try{
-    const j = await (await fetch(u)).json();
+    const res = await fetch(u); if(!res.ok) throw new Error('HTTP '+res.status);
+    const j = await res.json(); if(!j.query) throw new Error('beklenmeyen yanıt');
     for(const g of j.query.geosearch){
       if(places.has(g.pageid)) continue;
       places.set(g.pageid,{id:g.pageid,title:g.title,lat:g.lat,lon:g.lon});
@@ -78,16 +80,18 @@ async function search(){
       m.on('click',()=>show(places.get(g.pageid),false));
       markers.set(g.pageid,m);
     }
-  }catch(e){status('Yer araması başarısız: '+e.message);}
+    lastSearch = at;
+  }catch(e){retryAt=Date.now()+20000; status('Yer araması başarısız, 20 sn sonra yeniden denenecek: '+e.message);}
+  finally{searching=false;}
 }
 
 async function show(p, auto){
   if(!p.summary){
     try{const j=await (await fetch('https://tr.wikipedia.org/w/api.php?action=query&prop=extracts|pageimages&exintro=1&explaintext=1&piprop=thumbnail&pithumbsize=200&format=json&origin=*&pageids='+p.id)).json();
       const pg=j.query.pages[p.id]; p.summary={extract:pg.extract,thumbnail:pg.thumbnail};}
-    catch{p.summary={extract:''};}
+    catch{}
   }
-  const s=p.summary, d=Math.round(dist(pos,[p.lat,p.lon])), sd=side(p);
+  const s=p.summary||{extract:''}, d=Math.round(dist(pos,[p.lat,p.lon])), sd=side(p);
   $('card').style.display='block';
   $('card').innerHTML=(s.thumbnail?`<img src="${s.thumbnail.source}">`:'')+
     `<h2>${p.title}</h2><div class="d">${d<1000?d+' m':(d/1000).toFixed(1)+' km'} ${sd}</div><p>${s.extract||''}</p>`;
@@ -106,8 +110,9 @@ function refreshList(){
     el.textContent=`${(d/1000).toFixed(1)} km · ${p.title} ${side(p)}`;
     el.onclick=()=>show(p,false); $('list').appendChild(el);
   }
+  if(speechSynthesis.speaking || Date.now()-lastTalk<12000) return; // anlatım bitmeden yenisine geçme
   const near=arr.find(x=>x.d<ANNOUNCE_M && !announced.has(x.p.id));
-  if(near){announced.add(near.p.id); show(near.p,true);}
+  if(near){lastTalk=Date.now(); announced.add(near.p.id); show(near.p,true);}
 }
 
 function onPos(g){
@@ -122,6 +127,7 @@ function onPos(g){
 }
 
 $('askperm').onclick=async()=>{
+  speechSynthesis.speak(new SpeechSynthesisUtterance(' ')); // iOS: ses, dokunuş anında açılmalı
   const r=[];let cam=false,geo=false;
   if(!window.isSecureContext) r.push('⚠️ Sayfa güvenli (HTTPS) bağlantıda değil, izinler verilemez.');
   try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});$('cam').srcObject=s;cam=true;r.push('✅ Kamera izni verildi');}
@@ -131,19 +137,8 @@ $('askperm').onclick=async()=>{
   $('permres').innerHTML=r.join('<br>');
   if(geo){
     navigator.geolocation.watchPosition(onPos,e=>status('Konum hatası: '+e.message),{enableHighAccuracy:true,maximumAge:3000});
-    speechSynthesis.speak(new SpeechSynthesisUtterance(''));
     setTimeout(()=>{$('perm').style.display='none';map.invalidateSize();},cam?800:2500);
   } else $('permres').innerHTML+='<br><br>Konum izni olmadan uygulama çalışamaz. Bu sayfa izinleri engelliyorsa uygulamayı doğrudan HTTPS adresinden aç.';
-};
-$('start').onclick=async()=>{
-  try{
-    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
-    $('cam').srcObject=s;
-  }catch(e){status('Kamera açılamadı: '+e.message);}
-  if(!navigator.geolocation) return status('Bu cihazda GPS yok.');
-  navigator.geolocation.watchPosition(onPos,e=>status('Konum hatası: '+e.message),{enableHighAccuracy:true,maximumAge:3000});
-  speechSynthesis.speak(new SpeechSynthesisUtterance('')); // iOS için sesi aç
-  $('start').style.display='none';
 };
 $('voice').onclick=()=>{voice=!voice;$('voice').classList.toggle('off',!voice);if(!voice)speechSynthesis.cancel();};
 $('follow').onclick=()=>{follow=!follow;$('follow').classList.toggle('off',!follow);};
