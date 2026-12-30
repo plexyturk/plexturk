@@ -28,13 +28,19 @@
 <video id="cam" autoplay playsinline muted></video>
 <div id="map"></div>
 <div id="bar">
-  <button id="start">▶ Başlat</button>
+  <button id="start" style="display:none">▶ Başlat</button>
   <button id="voice">🔊 Sesli</button>
   <button id="follow">📍 Takip</button>
 </div>
 <div id="status">Başlat'a bas: kamera ve konum izni istenecek.</div>
 <div id="list"></div>
 <div id="card"></div>
+<div id="perm" style="position:fixed;inset:0;z-index:20;background:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center">
+  <h1 style="margin:0">Yol Rehberi</h1>
+  <p style="margin:0;max-width:420px">Uygulama çalışmak için kamera ve konum iznine ihtiyaç duyuyor. Aşağıdaki düğmeye bas, tarayıcının sorduğu izinlere <b>İzin ver</b> de.</p>
+  <button id="askperm" style="font-size:18px;padding:14px 22px">📷📍 İzinleri ver</button>
+  <div id="permres" style="font-size:15px;line-height:1.7"></div>
+</div>
 
 <script>
 const ANNOUNCE_M = 1500;   // bu mesafeye girince anlat
@@ -77,7 +83,8 @@ async function search(){
 
 async function show(p, auto){
   if(!p.summary){
-    try{p.summary = await (await fetch('https://tr.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(p.title))).json();}
+    try{const j=await (await fetch('https://tr.wikipedia.org/w/api.php?action=query&prop=extracts|pageimages&exintro=1&explaintext=1&piprop=thumbnail&pithumbsize=200&format=json&origin=*&pageids='+p.id)).json();
+      const pg=j.query.pages[p.id]; p.summary={extract:pg.extract,thumbnail:pg.thumbnail};}
     catch{p.summary={extract:''};}
   }
   const s=p.summary, d=Math.round(dist(pos,[p.lat,p.lon])), sd=side(p);
@@ -114,6 +121,20 @@ function onPos(g){
   if(!lastSearch || dist(lastSearch,c)>REFRESH_M) search().then(refreshList); else refreshList();
 }
 
+$('askperm').onclick=async()=>{
+  const r=[];let cam=false,geo=false;
+  if(!window.isSecureContext) r.push('⚠️ Sayfa güvenli (HTTPS) bağlantıda değil, izinler verilemez.');
+  try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});$('cam').srcObject=s;cam=true;r.push('✅ Kamera izni verildi');}
+  catch(e){r.push('❌ Kamera: '+e.name+' – '+e.message);}
+  try{await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{enableHighAccuracy:true,timeout:15000}));geo=true;r.push('✅ Konum izni verildi');}
+  catch(e){r.push('❌ Konum: '+(e.message||e.code));}
+  $('permres').innerHTML=r.join('<br>');
+  if(geo){
+    navigator.geolocation.watchPosition(onPos,e=>status('Konum hatası: '+e.message),{enableHighAccuracy:true,maximumAge:3000});
+    speechSynthesis.speak(new SpeechSynthesisUtterance(''));
+    setTimeout(()=>{$('perm').style.display='none';map.invalidateSize();},cam?800:2500);
+  } else $('permres').innerHTML+='<br><br>Konum izni olmadan uygulama çalışamaz. Bu sayfa izinleri engelliyorsa uygulamayı doğrudan HTTPS adresinden aç.';
+};
 $('start').onclick=async()=>{
   try{
     const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
