@@ -16,7 +16,7 @@
   #bar{position:fixed;left:10px;right:10px;top:10px;z-index:6;display:flex;gap:6px}
   button{background:#1e6fd9;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:15px}
   button.off{background:#555}
-  #status{position:fixed;left:10px;top:58px;max-width:calc(100vw - 20px);z-index:6;font-size:12px;background:#0008;padding:4px 8px;border-radius:8px}
+  #status{position:fixed;left:10px;top:58px;max-width:calc(100vw - 120px);z-index:6;font-size:12px;background:#0008;padding:4px 8px;border-radius:8px}
   #card{position:fixed;left:10px;right:calc(var(--mw) + 18px);bottom:10px;z-index:6;background:#000b;border-radius:14px;padding:10px;display:none;max-height:var(--mh);overflow:auto}
   #card img{float:left;width:56px;height:56px;object-fit:cover;border-radius:8px;margin-right:8px}
   #card h2{margin:0 0 2px;font-size:16px}
@@ -24,22 +24,43 @@
   #card p{margin:0;line-height:1.35;font-size:14px}
   #list{position:fixed;right:10px;top:58px;width:min(80vw,300px);z-index:7;max-height:45vh;overflow:auto;font-size:14px;display:none}
   #list div{background:#0009;margin-bottom:4px;padding:6px 8px;border-radius:8px;cursor:pointer}
+  #bar button{padding:10px 9px;font-size:13px;white-space:nowrap}
+  #needs{position:fixed;left:10px;right:10px;bottom:calc(var(--mh) + 20px);z-index:8;background:#000d;border-radius:14px;padding:10px;display:none;max-height:46vh;overflow:auto}
+  #cats{display:flex;flex-wrap:wrap;gap:6px}
+  #cats button{background:#333;font-size:14px;padding:9px 11px}
+  #cats button.on{background:#1e6fd9}
+  #res>div{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 2px;border-bottom:1px solid #fff2;font-size:14px}
+  #res small{color:#9cf;display:block}
+  #res a{color:#fff;background:#1e6fd9;border-radius:8px;padding:9px 11px;text-decoration:none;white-space:nowrap}
+  #tags{position:fixed;inset:0;z-index:4;pointer-events:none;overflow:hidden}
+  #tags div{position:absolute;transform:translateX(-50%);background:#000a;border:1px solid #fff6;border-radius:16px;padding:6px 10px;font-size:14px;max-width:46vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:auto;cursor:pointer}
+  #compass{position:fixed;right:10px;top:58px;z-index:5;width:84px;text-align:center;font-size:12px;line-height:1.3;text-shadow:0 0 4px #000,0 0 4px #000}
+  #compass svg{width:84px;height:84px;display:block}
+  .me{width:44px;height:44px}
 </style>
 </head>
 <body>
 <video id="cam" autoplay playsinline muted></video>
+<div id="tags"></div>
 <div id="map"></div>
 <div id="bar">
   <button id="voice">🔊 Sesli</button>
   <button id="follow">📍 Takip</button>
   <button id="places" class="off">📋 Yerler</button>
+  <button id="needBtn" class="off">🧳 İhtiyaç</button>
 </div>
 <div id="status">Konum bekleniyor…</div>
+<div id="compass"><svg viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="44" fill="#000a" stroke="#fff8" stroke-width="2"/>
+  <g id="rose" fill="#fff" font-size="15" font-weight="700" text-anchor="middle"><text x="50" y="24" fill="#ff6b5e">K</text><text x="84" y="55">D</text><text x="50" y="89">G</text><text x="16" y="55">B</text>
+    <path id="car" d="M50 28 L60 62 L50 55 L40 62Z" fill="#ffd84a" visibility="hidden"/></g>
+  <path d="M50 13 L44 1 L56 1Z" fill="#5aa9ff"/></svg><div id="going">🚗 —</div></div>
+<div id="needs"><div id="cats"></div><div id="res"></div></div>
 <div id="list"></div>
 <div id="card"></div>
 <div id="perm" style="position:fixed;inset:0;z-index:20;background:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center">
   <h1 style="margin:0">Yol Rehberi</h1>
-  <p style="margin:0;max-width:420px">Uygulama çalışmak için kamera ve konum iznine ihtiyaç duyuyor. Aşağıdaki düğmeye bas, tarayıcının sorduğu izinlere <b>İzin ver</b> de.</p>
+  <p style="margin:0;max-width:420px">Uygulama çalışmak için kamera, konum ve hareket sensörü iznine ihtiyaç duyuyor. Aşağıdaki düğmeye bas, tarayıcının sorduğu izinlere <b>İzin ver</b> de.</p>
   <button id="askperm" style="font-size:18px;padding:14px 22px">📷📍 İzinleri ver</button>
   <div id="permres" style="font-size:15px;line-height:1.7"></div>
 </div>
@@ -53,7 +74,9 @@ const announced = new Set(), places = new Map(), markers = new Map();
 
 const map = L.map('map',{zoomControl:false}).setView([39,35],6);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
-const me = L.circleMarker([0,0],{radius:8,color:'#fff',fillColor:'#1e6fd9',fillOpacity:1});
+const me = L.marker([0,0],{interactive:false,zIndexOffset:1000,icon:L.divIcon({className:'me',iconSize:[44,44],iconAnchor:[22,22],
+  html:'<svg viewBox="0 0 44 44"><path class="cone" d="M22 22 L8 0 L36 0Z" fill="#1e6fd9" fill-opacity=".45" visibility="hidden"/><circle cx="22" cy="22" r="8" fill="#1e6fd9" stroke="#fff" stroke-width="3"/></svg>'})});
+const esc = t => String(t||'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const $ = id => document.getElementById(id);
 const status = t => $('status').textContent = t;
 
@@ -62,9 +85,62 @@ function dist(a,b){const R=6371e3,r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*
 function bearing(a,b){const r=Math.PI/180,y=Math.sin((b[1]-a[1])*r)*Math.cos(b[0]*r),
   x=Math.cos(a[0]*r)*Math.sin(b[0]*r)-Math.sin(a[0]*r)*Math.cos(b[0]*r)*Math.cos((b[1]-a[1])*r);return (Math.atan2(y,x)/r+360)%360;}
 let heading = null, prev = null;
-function side(p){ // yön bilgisine göre sağ/sol/ileri
-  if(heading==null) return '';
-  const d=((bearing(pos,[p.lat,p.lon])-heading)+540)%360-180;
+
+// --- Telefon sensörleri: arka kameranın baktığı pusula yönü ---
+const FOV = 60;            // etiketlerin göründüğü yaklaşık açı
+let look = null, lookAt = 0; // derece (0 = kuzey), son ölçüm zamanı
+const lookOk = () => look!=null && Date.now()-lookAt<3000;
+const facing = () => lookOk() ? look : heading; // sensör yoksa GPS gidiş yönü
+const turn = (a,b) => ((a-b)%360+540)%360-180;  // b'den a'ya işaretli fark
+const DIRS = ['Kuzey','Kuzeydoğu','Doğu','Güneydoğu','Güney','Güneybatı','Batı','Kuzeybatı'];
+const dirName = h => DIRS[Math.round(h/45)%8];
+function cameraHeading(a,b,g){ // cihazın -z ekseninin (arka kamera) yatay yönü
+  const r=Math.PI/180,sA=Math.sin(a*r),cA=Math.cos(a*r),sB=Math.sin(b*r),sG=Math.sin(g*r),cG=Math.cos(g*r);
+  const x=-cA*sG-sA*sB*cG, y=-sA*sG+cA*sB*cG;
+  return Math.hypot(x,y)<.25 ? null : (Math.atan2(x,y)/r+360)%360; // telefon yatıksa yön belirsiz
+}
+function onOrient(e){
+  let h=null;
+  if(typeof e.webkitCompassHeading==='number'){ // iPhone
+    if(e.webkitCompassAccuracy>=0) h=(e.webkitCompassHeading+(screen.orientation?.angle||0)+360)%360;
+  } else if(e.absolute && e.alpha!=null) h=cameraHeading(e.alpha,e.beta,e.gamma); // Android
+  if(h==null) return;
+  look = lookOk() ? (look+turn(h,look)*.2+360)%360 : h; // titremeyi yumuşat
+  lookAt = Date.now();
+}
+async function startSensors(){
+  const D=window.DeviceOrientationEvent;
+  if(!D) throw new Error('bu cihazda yok');
+  if(D.requestPermission && await D.requestPermission()!=='granted') throw new Error('izin verilmedi');
+  addEventListener('deviceorientationabsolute',onOrient);
+  addEventListener('deviceorientation',onOrient);
+}
+const tagEls=new Map();
+function drawView(){
+  const h=facing(), cone=document.querySelector('.cone');
+  if(cone){cone.setAttribute('visibility',h==null?'hidden':'visible'); if(h!=null) cone.setAttribute('transform',`rotate(${h} 22 22)`);}
+  // kadranın tepesi = bakılan yön (sensör yoksa kuzey), sarı ok = arabanın gidiş yönü
+  $('rose').setAttribute('transform',`rotate(${lookOk()?-look:0} 50 50)`);
+  $('car').setAttribute('visibility',heading==null?'hidden':'visible');
+  if(heading!=null) $('car').setAttribute('transform',`rotate(${heading} 50 50)`);
+  $('going').textContent='🚗 '+(heading==null?'yön yok':dirName(heading));
+  const seen=new Set();
+  if(pos && lookOk()) [...places.values()]
+    .map(p=>({p,d:dist(pos,[p.lat,p.lon]),a:turn(bearing(pos,[p.lat,p.lon]),look)}))
+    .filter(x=>Math.abs(x.a)<FOV/2).sort((a,b)=>a.d-b.d).slice(0,4)
+    .forEach(({p,d,a},i)=>{
+      let el=tagEls.get(p.id);
+      if(!el){el=document.createElement('div');el.onclick=()=>show(p,false);$('tags').appendChild(el);tagEls.set(p.id,el);}
+      el.textContent=`${p.title} · ${d<1000?Math.round(d)+' m':(d/1000).toFixed(1)+' km'}`;
+      el.style.left=50+a/FOV*100+'%'; el.style.top=`calc(168px + ${i*42}px)`; seen.add(p.id);
+    });
+  for(const [id,el] of tagEls) if(!seen.has(id)){el.remove();tagEls.delete(id);}
+  if(pos && Date.now()>retryAt) status((h==null?'Yön bekleniyor':`${lookOk()?'🧭 Bakış':'🚗 Gidiş'}: ${dirName(h)} ${Math.round(h)%360}°`)+` · ${places.size} yer`+(speed?` · ${Math.round(speed*3.6)} km/s`:''));
+}
+let speed=0;
+function side(p){ // baktığın yöne göre sağ/sol/ileri
+  const f=facing(); if(f==null) return '';
+  const d=turn(bearing(pos,[p.lat,p.lon]),f);
   return Math.abs(d)<30?'ileride':Math.abs(d)>150?'arkada':d>0?'sağda':'solda';
 }
 
@@ -79,7 +155,7 @@ async function search(){
     for(const g of j.query.geosearch){
       if(places.has(g.pageid)) continue;
       places.set(g.pageid,{id:g.pageid,title:g.title,lat:g.lat,lon:g.lon});
-      const m=L.marker([g.lat,g.lon]).addTo(map).bindTooltip(g.title);
+      const m=L.marker([g.lat,g.lon]).addTo(map).bindTooltip(esc(g.title));
       m.on('click',()=>show(places.get(g.pageid),false));
       markers.set(g.pageid,m);
     }
@@ -96,8 +172,8 @@ async function show(p, auto){
   }
   const s=p.summary||{extract:''}, d=Math.round(dist(pos,[p.lat,p.lon])), sd=side(p);
   $('card').style.display='block';
-  $('card').innerHTML=(s.thumbnail?`<img src="${s.thumbnail.source}">`:'')+
-    `<h2>${p.title}</h2><div class="d">${d<1000?d+' m':(d/1000).toFixed(1)+' km'} ${sd}</div><p>${s.extract||''}</p>`;
+  $('card').innerHTML=(s.thumbnail?`<img src="${esc(s.thumbnail.source)}">`:'')+
+    `<h2>${esc(p.title)}</h2><div class="d">${d<1000?d+' m':(d/1000).toFixed(1)+' km'} ${sd}</div><p>${esc(s.extract)}</p>`;
   if(voice && auto){
     speechSynthesis.cancel();
     const t=`${sd?sd+', ':''}${(d/1000).toFixed(1)} kilometre mesafede ${p.title}. ${(s.extract||'').split('. ').slice(0,2).join('. ')}`;
@@ -125,21 +201,24 @@ function onPos(g){
   if(!prev || dist(prev,c)>15) prev=c;
   pos=c; me.setLatLng(c).addTo(map);
   if(follow) map.setView(c, Math.max(map.getZoom(),14));
-  status(`Konum: ${c[0].toFixed(5)}, ${c[1].toFixed(5)} · ${places.size} yer` + (g.coords.speed?` · ${Math.round(g.coords.speed*3.6)} km/s`:''));
+  speed=g.coords.speed||0;
   if(!lastSearch || dist(lastSearch,c)>REFRESH_M) search().then(refreshList); else refreshList();
 }
 
 $('askperm').onclick=async()=>{
   speechSynthesis.speak(new SpeechSynthesisUtterance(' ')); // iOS: ses, dokunuş anında açılmalı
   const r=[];let cam=false,geo=false;
+  const sens=startSensors().then(()=>'✅ Yön sensörü açık',e=>'⚠️ Yön sensörü: '+e.message+' (GPS yönü kullanılacak)'); // iOS: dokunuş anında istenmeli
   if(!window.isSecureContext) r.push('⚠️ Sayfa güvenli (HTTPS) bağlantıda değil, izinler verilemez.');
   try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});$('cam').srcObject=s;cam=true;r.push('✅ Kamera izni verildi');}
   catch(e){r.push('❌ Kamera: '+e.name+' – '+e.message);}
   let first;try{first=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{enableHighAccuracy:true,timeout:15000}));geo=true;r.push('✅ Konum izni verildi');}
   catch(e){r.push('❌ Konum: '+(e.message||e.code));}
+  r.push(await sens);
   $('permres').innerHTML=r.join('<br>');
   if(geo){
     onPos(first); // ilk konumu hemen kullan; dururken de arama/anlatım sürsün
+    setInterval(drawView,150);
     setInterval(()=>{ if(!lastSearch) search().then(refreshList); else refreshList(); },5000);
     navigator.geolocation.watchPosition(onPos,e=>status('Konum hatası: '+e.message),{enableHighAccuracy:true,maximumAge:3000});
     setTimeout(()=>{$('perm').style.display='none';map.invalidateSize();},cam?800:2500);
@@ -147,6 +226,49 @@ $('askperm').onclick=async()=>{
 };
 $('voice').onclick=()=>{voice=!voice;$('voice').classList.toggle('off',!voice);if(!voice)speechSynthesis.cancel();};
 $('follow').onclick=()=>{follow=!follow;$('follow').classList.toggle('off',!follow);};
+// --- Yolcu ihtiyaçları (OpenStreetMap / Overpass) ---
+const NEEDS=[
+  ['⛽ Benzin','["amenity"="fuel"]'],['🔌 Şarj','["amenity"="charging_station"]'],
+  ['🚻 Tuvalet','["amenity"="toilets"]["access"!="private"]'],['🍽️ Yemek','["amenity"~"^(restaurant|fast_food)$"]'],
+  ['☕ Kafe','["amenity"="cafe"]'],['🅿️ Mola','["highway"~"^(rest_area|services)$"]'],
+  ['🛒 Market','["shop"~"^(supermarket|convenience)$"]'],['💊 Eczane','["amenity"="pharmacy"]'],
+  ['🏥 Hastane','["amenity"="hospital"]'],['🏧 ATM','["amenity"="atm"]'],
+  ['🛏️ Otel','["tourism"~"^(hotel|guest_house|motel|hostel)$"]'],['🔧 Tamirci','["shop"="car_repair"]']];
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+async function osm(filter,radius){
+  const q=`[out:json][timeout:12];nwr${filter}(around:${radius},${pos[0].toFixed(3)},${pos[1].toFixed(3)});out center tags 400;`;
+  let err;
+  for(const u of OVERPASS) try{
+    const res=await fetch(u,{method:'POST',body:new URLSearchParams({data:q}),signal:AbortSignal.timeout(14000)});
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    const j=await res.json(); if(j.remark&&!j.elements.length) throw new Error('sunucu yoğun');
+    return j.elements;
+  }catch(e){err=e;}
+  throw err;
+}
+let needSeq=0;
+async function need(name,filter,btn){
+  const my=++needSeq, box=$('res');
+  for(const b of $('cats').children) b.classList.toggle('on',b===btn);
+  if(!pos){box.textContent='Önce konum gelmeli.';return;}
+  box.textContent='Aranıyor…';
+  try{
+    let els=await osm(filter,3000); if(els.length<3) els=await osm(filter,20000);
+    if(my!==needSeq) return;
+    const out=els.map(e=>({t:e.tags||{},lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon})).filter(e=>e.lat!=null)
+      .map(e=>({...e,d:dist(pos,[e.lat,e.lon])})).sort((a,b)=>a.d-b.d).slice(0,8);
+    box.textContent=out.length?'':'20 km içinde kayıt bulunamadı.';
+    for(const e of out){
+      const row=document.createElement('div'),txt=document.createElement('span'),sm=document.createElement('small'),a=document.createElement('a');
+      txt.textContent=e.t.name||e.t.brand||e.t.operator||name.replace(/^\S+ /,'');
+      sm.textContent=[(e.d<1000?Math.round(e.d)+' m':(e.d/1000).toFixed(1)+' km')+' '+side(e),e.t.opening_hours].filter(Boolean).join(' · ');
+      a.textContent='Yol tarifi';a.target='_blank';a.rel='noopener';a.href=`https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lon}`;
+      txt.append(sm);row.append(txt,a);box.append(row);
+    }
+  }catch(e){if(my===needSeq) box.textContent='Arama başarısız, tekrar dokun: '+e.message;}
+}
+for(const [n,q] of NEEDS){const b=document.createElement('button');b.textContent=n;b.onclick=()=>need(n,q,b);$('cats').append(b);}
+$('needBtn').onclick=()=>{const on=$('needs').style.display!=='block';$('needs').style.display=on?'block':'none';$('needBtn').classList.toggle('off',!on);};
 $('places').onclick=()=>{const on=$('list').style.display!=='block';$('list').style.display=on?'block':'none';$('places').classList.toggle('off',!on);};
 addEventListener('resize',()=>map.invalidateSize());
 $('card').onclick=()=>$('card').style.display='none';
