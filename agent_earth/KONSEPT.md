@@ -17,7 +17,7 @@
 - Eğlence: gidilen yolun kenarında bekleyen, yaklaşınca ötüp el sallayan ve önünüzden koşarak geçen özgün yol canlıları (üçü dinozor); dönüşte aynı yerdeler
 - "Burada ne var?": konum ve bakış yönüyle öndeki yerleri bulup söyler (görüntü tanıma değil)
 - İhtiyaç araması: benzin, şarj, tuvalet, yemek, kafe, mola, market, eczane, hastane, ATM, otel, tamirci (OpenStreetMap)
-- En yakın Tankstelle uyarısı ve uygulama içinde sesli yol tarifi (OSRM)
+- İstenince açılan Tankstelle uyarısı ve uygulama içinde sesli yol tarifi (OSRM)
 - Yer adları, pusula, harita ve canlılarla birlikte video kaydı (en çok 15 dakika)
 - Yolculuk günlüğü, tek dokunuşla işaretleme ve YouTube için hazır video bölümleri
 

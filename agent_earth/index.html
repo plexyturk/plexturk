@@ -114,7 +114,7 @@
 <button id="vid" aria-label="Video kaydını başlat">● KAYIT</button>
 <div id="saved" hidden><b id="savedT"></b><video id="savedV" controls playsinline></video><div><button id="shareV">📤 Paylaş / Fotoğraflar'a kaydet</button><a id="dlV">💾 İndir</a><button id="closeV" style="background:#555">Kapat</button></div></div>
 <div id="go" hidden><span id="goTxt"></span><button id="goBtn">Git</button><button id="goX" aria-label="Yol tarifini bitir" hidden>✕</button></div>
-<div id="needs"><div id="cats"></div><div id="res"></div></div>
+<div id="needs"><div id="cats"></div><button id="fuelBtn" style="margin-top:8px;font-size:14px"></button><div id="res"></div></div>
 <div id="list"></div>
 <div id="card"></div>
 <div id="perm" style="position:fixed;inset:0;z-index:20;background:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center">
@@ -498,7 +498,7 @@ function startDemo(){
   let h=null;
   const tick=()=>{const q=at(S()); h=h==null?q.h:(h+turn(q.h,h)*.25+360)%360; look=h;lookAt=Date.now();
     onPos({coords:{latitude:q.p[0],longitude:q.p[1],heading:h,speed:V}});
-    if(S()>=len-1){clearInterval(run);speed=0;$('goTxt').textContent='Örnek sürüş bitti';}};
+    if(S()>=len-1){clearInterval(run);speed=0;$('go').hidden=false;$('goBtn').hidden=true;$('goTxt').textContent='Örnek sürüş bitti';}};
   const run=setInterval(tick,250); tick();
   setInterval(drawView,150);setInterval(beepTick,100);setInterval(drawGo,1500);
   const cv=$('scene'),x=cv.getContext('2d'); cv.hidden=false;
@@ -545,8 +545,9 @@ const mTxt=d=>d<1000?Math.max(10,Math.round(d/10)*10)+' m':(d/1000).toFixed(1).r
 const mSay=d=>mTxt(d).replace(/ m$/,' metre').replace(/ km$/,' kilometre');
 let fuel=null, fuelTry=0, fuelBusy=false, fuelNear=null; const fuelSaid=new Set();
 try{fuel=JSON.parse(localStorage.getItem('yolBenzin'));}catch{}
+let fuelOn=false; try{fuelOn=localStorage.getItem('yolBenzinUyari')==='1';}catch{} // istenmedikçe kapalı
 async function fuelTick(){
-  if(!pos) return;
+  if(!pos||!fuelOn) return;
   if(!fuelBusy && Date.now()>fuelTry && (!fuel||dist(fuel.at,pos)>4000||Date.now()-fuel.t>7*864e5)){
     fuelBusy=true; const at=pos;
     try{
@@ -559,7 +560,7 @@ async function fuelTick(){
 }
 function drawGo(){
   if(nav) return;
-  const go=$('go'); $('goX').hidden=true;
+  const go=$('go'); if(!fuelOn||!pos){go.hidden=true;return;} $('goX').hidden=true;
   // eldeki liste eskiyse (çok uzakta alınmışsa) gösterme
   const c=fuel&&dist(fuel.at,pos)<9000?fuel.l.map(e=>{const d=dist(pos,[e.lat,e.lon]),a=heading==null?0:Math.abs(turn(bearing(pos,[e.lat,e.lon]),heading));
     return {e,d,cost:d*(a>110?2.5:a>60?1.4:1)};}).sort((a,b)=>a.cost-b.cost):null; // arkada kalan geriye düşer
@@ -630,6 +631,9 @@ function navTick(){
 }
 $('goBtn').onclick=()=>{if(fuelNear)navTo(fuelNear);};
 $('goX').onclick=navStop;
+const fuelLabel=()=>{$('fuelBtn').textContent='⛽ Yolda benzinlik uyarısı: '+(fuelOn?'açık':'kapalı');$('fuelBtn').classList.toggle('off',!fuelOn);};
+$('fuelBtn').onclick=()=>{fuelOn=!fuelOn;try{store('yolBenzinUyari',fuelOn?'1':'0');}catch{}fuelLabel();drawGo();fuelTick();};
+fuelLabel();
 
 // --- Yolculuk günlüğü: yalnızca bu telefonda saklanır ---
 // kayıt: {t, k:'yer'|'pin'|'rec', n:ad, la, lo}; iz: [zaman,enlem,boylam]
