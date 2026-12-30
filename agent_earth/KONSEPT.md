@@ -18,19 +18,19 @@
 - "Burada ne var?": konum ve bakış yönüyle öndeki yerleri bulup söyler (görüntü tanıma değil)
 - İhtiyaç araması: benzin, şarj, tuvalet, yemek, kafe, mola, market, eczane, hastane, ATM, otel, tamirci (OpenStreetMap)
 - En yakın Tankstelle uyarısı ve uygulama içinde sesli yol tarifi (OSRM)
+- Yer adları, pusula, harita ve canlılarla birlikte video kaydı (en çok 15 dakika)
 - Yolculuk günlüğü, tek dokunuşla işaretleme ve YouTube için hazır video bölümleri
 
 ## Gezginler için sıradaki
 
 | Özellik | Ne işe yarar | Ek maliyet |
 |---|---|---|
-| Yer etiketli video kaydı | Yer adı ve pusula görüntünün üstüne işlenir | Yok, telefonda işlenir |
 | Yapay zekâ ile anlatım metni | Günlükten hazır seslendirme metni | Ücretli servis ve küçük sunucu |
 
 ## Uygulamaya giden yol
 
 1. **Şimdi:** web sayfası olarak yolda dene.
-2. **Sonra:** yer etiketli video kaydı; birkaç gezginle deneme.
+2. **Sonra:** birkaç gezginle deneme.
 3. **Tutarsa:** ana ekrana eklenen sürüm, ardından App Store / Google Play.
 
 ## Bilinen sınırlar
