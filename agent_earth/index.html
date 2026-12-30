@@ -44,12 +44,23 @@
   @media(orientation:landscape){.edge{top:42%}}
   #compass{position:fixed;right:10px;top:58px;z-index:5;width:84px;text-align:center;font-size:12px;line-height:1.3;text-shadow:0 0 4px #000,0 0 4px #000}
   #compass svg{width:84px;height:84px;display:block}
+  #pal{position:absolute;z-index:5;width:130px;height:130px;margin:-65px 0 0 -65px;pointer-events:auto;cursor:pointer;transition:left .3s linear,top .3s linear,transform .8s linear;filter:drop-shadow(0 6px 8px #0008)}
+  #pal[hidden]{display:none}
+  #pal svg{width:100%;height:100%;animation:bob 1.4s ease-in-out infinite}
+  #pal.got svg{animation:joy .5s ease-in-out 4}
+  #pal span{position:absolute;left:50%;top:100%;transform:translateX(-50%);white-space:nowrap;background:#000c;border-radius:12px;padding:4px 10px;font-size:13px}
+  #palBtn{position:fixed;left:10px;top:90px;z-index:6;padding:7px 11px;font-size:13px}
+  #pal .arm{transform-origin:80px 62px;animation:wave .6s ease-in-out infinite alternate}
+  @keyframes wave{from{transform:rotate(-18deg)}to{transform:rotate(28deg)}}
+  @keyframes bob{50%{transform:translateY(-10px) rotate(3deg)}}
+  @keyframes joy{50%{transform:translateY(-28px) scale(1.12) rotate(-10deg)}}
+  @media(prefers-reduced-motion:reduce){#pal svg,#pal.got svg,#pal .arm{animation:none}}
   .me{width:44px;height:44px}
 </style>
 </head>
 <body>
 <video id="cam" autoplay playsinline muted></video>
-<div id="tags"><div id="eL" class="edge" hidden></div><div id="eR" class="edge" hidden></div></div>
+<div id="tags"><div id="pal" hidden></div><div id="eL" class="edge" hidden></div><div id="eR" class="edge" hidden></div></div>
 <div id="map"></div>
 <div id="bar">
   <button id="voice">🔊 Sesli</button>
@@ -58,6 +69,7 @@
   <button id="needBtn" class="off">🧳 İhtiyaç</button>
 </div>
 <div id="status">Konum bekleniyor…</div>
+<button id="palBtn"></button>
 <div id="compass"><svg viewBox="0 0 100 100">
   <circle cx="50" cy="50" r="44" fill="#000a" stroke="#fff8" stroke-width="2"/>
   <g id="rose" fill="#fff" font-size="15" font-weight="700" text-anchor="middle"><text x="50" y="24" fill="#ff6b5e">K</text><text x="84" y="55">D</text><text x="50" y="89">G</text><text x="16" y="55">B</text>
@@ -160,10 +172,62 @@ function drawView(){
     if(L){$('eL').hidden=false;$('eL').textContent='◀ '+L.p.title;}
     if(R){$('eR').hidden=false;$('eR').textContent=R.p.title+' ▶';}
   }
+  const pa=drawPal();
+  if(pa!=null){const e=$(pa<0?'eL':'eR');e.hidden=false;e.textContent=pa<0?'◀ 🐾 Biri var!':'🐾 Biri var! ▶';}
   for(const [id,el] of tagEls) if(!seen.has(id)){el.remove();tagEls.delete(id);}
   if(pos && Date.now()>retryAt) status((h==null?'Yön bekleniyor':`${lookOk()?'🧭 Bakış':'🚗 Gidiş'}: ${dirName(h)} ${Math.round(h)%360}°`)+` · ${places.size} yer`+(speed?` · ${Math.round(speed*3.6)} km/s`:''));
 }
 let speed=0;
+
+// --- Yol canlıları: belirli konumlarda bekleyen özgün karakterler ---
+const FACE='<circle cx="42" cy="56" r="6" fill="#222"/><circle cx="60" cy="56" r="6" fill="#222"/><circle cx="44" cy="54" r="2" fill="#fff"/><circle cx="62" cy="54" r="2" fill="#fff"/><path d="M44 67 Q51 75 58 67" stroke="#222" stroke-width="3" fill="none" stroke-linecap="round"/>';
+const PALS=[
+  ['Çaydancan','<path d="M76 50 L95 38 L92 52 L78 68Z" fill="#c8402f"/><path d="M26 48 Q6 46 10 62 Q13 76 28 72" fill="none" stroke="#7d2219" stroke-width="7"/><ellipse cx="51" cy="60" rx="30" ry="27" fill="#e2553f"/><path d="M31 37 Q51 24 71 37Z" fill="#c8402f"/><circle cx="51" cy="25" r="5" fill="#ffd84a"/><path d="M36 88 v7 M66 88 v7" stroke="#7d2219" stroke-width="7" stroke-linecap="round"/>'],
+  ['Taşkafa','<path d="M20 86 L14 56 L30 30 L56 22 L82 36 L88 64 L78 87Z" fill="#9a9388"/><path d="M56 22 L82 36 L88 64 L70 48Z" fill="#b8b1a5"/><path d="M30 30 L56 22 L48 36Z" fill="#6fae4d"/><path d="M25 74 l8 5 M72 76 l6 -5" stroke="#6d675e" stroke-width="3"/>'],
+  ['Bulutçuk','<path d="M24 80 Q6 78 10 60 Q14 46 28 48 Q32 26 53 28 Q73 28 76 47 Q94 48 92 64 Q90 80 74 80Z" fill="#fff"/><path d="M34 86 v8 M50 86 v11 M66 86 v8" stroke="#5aa9ff" stroke-width="5" stroke-linecap="round"/><circle cx="33" cy="65" r="5" fill="#ffb3c0"/><circle cx="69" cy="65" r="5" fill="#ffb3c0"/>'],
+  ['Fenerik','<circle cx="51" cy="58" r="42" fill="#ffd84a" opacity=".25"/><path d="M40 20 Q51 6 62 20" fill="none" stroke="#444" stroke-width="4"/><rect x="33" y="20" width="36" height="9" rx="3" fill="#444"/><rect x="28" y="29" width="46" height="54" rx="14" fill="#ffd84a"/><rect x="31" y="83" width="40" height="9" rx="3" fill="#444"/>'],
+  ['Yosunbaş','<path d="M22 90 Q12 40 51 34 Q90 40 80 90Z" fill="#5f9e3f"/><path d="M51 36 Q48 20 36 14 Q34 30 51 36 Q56 18 70 16 Q70 32 51 36" fill="#8fce5a"/><path d="M22 90 q7 -9 14 0 q7 -9 14 0 q7 -9 15 0 q7 -9 15 0" fill="#3f7328"/><circle cx="30" cy="66" r="4" fill="#8fce5a"/><circle cx="73" cy="64" r="4" fill="#8fce5a"/>']];
+const ARM='<g class="arm"><path d="M80 62 Q96 54 100 36" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round"/><path d="M80 62 Q96 54 100 36" fill="none" stroke="#333" stroke-width="6" stroke-linecap="round"/><circle cx="101" cy="30" r="9" fill="#ffe0b8" stroke="#333" stroke-width="2"/></g>';
+const palSvg=k=>`<svg viewBox="0 0 118 102">${ARM}${k[1]}${FACE}</svg>`;
+// Dünya ~850 m'lik karelere bölünür; karenin numarası hangi canlının tam nerede durduğunu belirler.
+// Böylece yerleri hiç değişmez: dönüşte de, başka telefonda da aynı noktadadırlar.
+const CLAT=.008, CLON=.012, PAL_SEE=500;
+function rnd(y,x,n){let h=Math.imul(y,73856093)^Math.imul(x,19349663)^Math.imul(n,83492791);h=Math.imul(h^h>>>16,0x45d9f3b);h=Math.imul(h^h>>>16,0x45d9f3b);return ((h^h>>>16)>>>0)/2**32;}
+function palAt(y,x){
+  if(rnd(y,x,1)>.75) return null; // her karede yok
+  return {id:y+'_'+x,k:PALS[Math.floor(rnd(y,x,2)*PALS.length)],lat:(y+.15+.7*rnd(y,x,3))*CLAT,lon:(x+.15+.7*rnd(y,x,4))*CLON};
+}
+function palsNear(){
+  const y=Math.floor(pos[0]/CLAT),x=Math.floor(pos[1]/CLON),out=[];
+  for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const p=palAt(y+a,x+b);if(p)out.push(p);}
+  return out;
+}
+let palsOn=true, met={}, shown=null, partyTill=0; const palMarks=new Map();
+try{met=JSON.parse(localStorage.getItem('yolCanlilari2'))||{};}catch{} // id -> son tanışma zamanı
+const palLabel=()=>{$('palBtn').textContent='🐾 '+Object.keys(met).length+' arkadaş';$('palBtn').classList.toggle('off',!palsOn);};
+function drawPal(){ // canlı yakında ama ekran dışındaysa işaretli açı döndürür
+  const near=pos&&palsOn?palsNear():[], ids=new Set(near.map(p=>p.id));
+  for(const [id,m] of palMarks) if(!ids.has(id)){m.remove();palMarks.delete(id);}
+  for(const p of near) if(!palMarks.has(p.id)) palMarks.set(p.id,L.marker([p.lat,p.lon],{icon:L.divIcon({className:'',html:'<span style="font-size:18px">🐾</span>',iconSize:[22,22]})}).addTo(map).bindTooltip(p.k[0]));
+  const f=facing(), el=$('pal');
+  const c=near.map(p=>({p,d:dist(pos,[p.lat,p.lon]),a:f==null?0:turn(bearing(pos,[p.lat,p.lon]),f)}))
+    .filter(x=>x.d<(f==null?120:PAL_SEE)).sort((a,b)=>a.d-b.d);
+  const v=c.find(x=>Math.abs(x.a)<=FOV/2);
+  if(!v||$('needs').style.display==='block'){el.hidden=true;shown=null;return c[0]&&!v?c[0].a:null;}
+  if(shown!==v.p.id){shown=v.p.id;partyTill=0;el.innerHTML=palSvg(v.p.k)+'<span></span>';}
+  const party=Date.now()<partyTill, name=v.p.k[0];
+  el.className=party?'got':'';
+  el.querySelector('span').textContent=party?name+' arkadaşın oldu! 🎉':
+    (met[v.p.id]&&Date.now()-met[v.p.id]>300000?name+': Yine geldin! 👋':name+': Merhaba! 👋')+' '+Math.round(v.d)+' m';
+  el.onclick=()=>{met[v.p.id]=Date.now();partyTill=Date.now()+2500;try{localStorage.setItem('yolCanlilari2',JSON.stringify(met));}catch{}palLabel();};
+  el.hidden=false;
+  el.style.left=50+v.a/FOV*100+'%';
+  el.style.top=Math.max(44,Math.min(60,57+(lookOk()?tilt/70*100:0)))+'%';
+  el.style.transform=`scale(${1.25-.85*v.d/PAL_SEE})`; // yaklaştıkça büyür
+  return null;
+}
+$('palBtn').onclick=()=>{palsOn=!palsOn;palLabel();};
+palLabel();
 function side(p){ // baktığın yöne göre sağ/sol/ileri
   const f=facing(); if(f==null) return '';
   const d=turn(bearing(pos,[p.lat,p.lon]),f);

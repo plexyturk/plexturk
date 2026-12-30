@@ -14,6 +14,7 @@
 - Kamera üstünde nokta ve baloncukla yer adı, mesafe ve kısa bilgi; ekran dışındakiler için yön oku
 - Yaklaşınca Türkçe sesli anlatım (Wikipedia)
 - Pusula: telefonun baktığı yön ve arabanın gidiş yönü
+- Eğlence: haritada sabit yerlerde bekleyen, yaklaşınca el sallayan özgün yol canlıları; dönüşte aynı yerdeler
 - İhtiyaç araması: benzin, şarj, tuvalet, yemek, kafe, mola, market, eczane, hastane, ATM, otel, tamirci (OpenStreetMap)
 
 ## Gezginler için sıradaki
