@@ -17,6 +17,7 @@
 - Eğlence: haritada sabit yerlerde bekleyen, yaklaşınca el sallayan özgün yol canlıları; dönüşte aynı yerdeler
 - "Burada ne var?": konum ve bakış yönüyle öndeki yerleri bulup söyler (görüntü tanıma değil)
 - İhtiyaç araması: benzin, şarj, tuvalet, yemek, kafe, mola, market, eczane, hastane, ATM, otel, tamirci (OpenStreetMap)
+- En yakın Tankstelle uyarısı ve uygulama içinde sesli yol tarifi (OSRM)
 - Yolculuk günlüğü, tek dokunuşla işaretleme ve YouTube için hazır video bölümleri
 
 ## Gezginler için sıradaki
@@ -37,5 +38,5 @@
 - İnternet gerekir; çekmeyen yerde yeni bilgi gelmez.
 - Arabanın metali pusulayı şaşırtabilir.
 - Çalışma saatleri OpenStreetMap'ten gelir; eksik ya da eski olabilir.
-- Ücretsiz Wikipedia, OpenStreetMap ve Overpass sunucuları deneme için yeterli. Çok kullanıcıya açılırken kendi veya ücretli sunucu gerekir.
+- Ücretsiz Wikipedia, OpenStreetMap, Overpass ve OSRM sunucuları deneme için yeterli. Çok kullanıcıya açılırken kendi veya ücretli sunucu gerekir.
 - Uygulamayı yolcu kullanmalı, sürücü değil.

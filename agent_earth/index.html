@@ -36,6 +36,12 @@
   #logList input{flex:1;min-width:0;background:none;border:0;color:#fff;font-size:16px;padding:8px 2px}
   #logList button{background:none;padding:8px}
   #logOut{width:100%;height:130px;background:#222;color:#fff;border:0;border-radius:8px;font-size:16px;margin-top:8px}
+  #go{position:fixed;left:10px;right:10px;bottom:calc(var(--mh) + 18px);z-index:6;display:flex;align-items:center;gap:8px;background:#000c;border-radius:12px;padding:6px 6px 6px 12px;font-size:15px}
+  #go[hidden]{display:none}
+  #goTxt{flex:1;min-width:0;line-height:1.3}
+  #go button{padding:10px 13px;white-space:nowrap}
+  #goX{background:#555}
+  #res button{padding:9px 11px;font-size:14px}
   #cats{display:flex;flex-wrap:wrap;gap:6px}
   #cats button{background:#333;font-size:14px;padding:9px 11px}
   #cats button.on{background:#1e6fd9}
@@ -89,6 +95,7 @@
   <path d="M50 13 L44 1 L56 1Z" fill="#5aa9ff"/></svg><div id="going">🚗 —</div></div>
 <div id="log"><header><select id="trips" aria-label="Yolculuk"></select><button id="recBtn">🔴 Video kaydım başladı</button><button id="chapBtn">🎬 Video bölümleri</button><button id="sumBtn">📋 Özet</button><button id="newBtn">➕ Yeni yolculuk</button><button id="logX">✕ Kapat</button></header>
   <div id="logInfo"></div><div id="logList"></div><textarea id="logOut" readonly hidden></textarea></div>
+<div id="go" hidden><span id="goTxt"></span><button id="goBtn">Git</button><button id="goX" aria-label="Yol tarifini bitir" hidden>✕</button></div>
 <div id="needs"><div id="cats"></div><div id="res"></div></div>
 <div id="list"></div>
 <div id="card"></div>
@@ -296,6 +303,7 @@ function refreshList(){
     el.textContent=`${(d/1000).toFixed(1)} km · ${p.title} ${side(p)}`;
     el.onclick=()=>show(p,false); $('list').appendChild(el);
   }
+  if(nav){const m=nav.man.find(x=>x.at>nav.s+12);if(m&&m.at-nav.s<Math.max(300,speed*20)) return;} // dönüş yaklaşırken yer anlatma
   if(speechSynthesis.speaking || Date.now()-lastTalk<12000) return; // anlatım bitmeden yenisine geçme
   const near=arr.find(x=>x.d<ANNOUNCE_M && !announced.has(x.p.id));
   if(near){lastTalk=Date.now(); announced.add(near.p.id); show(near.p,true);}
@@ -308,7 +316,7 @@ function onPos(g){
   if(!prev || dist(prev,c)>15) prev=c;
   pos=c; me.setLatLng(c).addTo(map);
   if(follow) map.setView(c, Math.max(map.getZoom(),14));
-  speed=g.coords.speed||0; logPos();
+  speed=g.coords.speed||0; logPos(); navTick();
   if(!lastSearch || dist(lastSearch,c)>REFRESH_M) search().then(refreshList); else refreshList();
 }
 
@@ -326,6 +334,7 @@ $('askperm').onclick=async()=>{
   if(geo){
     onPos(first); // ilk konumu hemen kullan; dururken de arama/anlatım sürsün
     setInterval(drawView,150);
+    fuelTick();setInterval(fuelTick,3000);
     setInterval(()=>{ logPos(); if(!lastSearch) search().then(refreshList); else refreshList(); },5000);
     navigator.geolocation.watchPosition(onPos,e=>status('Konum hatası: '+e.message),{enableHighAccuracy:true,maximumAge:3000});
     setTimeout(()=>{$('perm').style.display='none';map.invalidateSize();},cam?800:2500);
@@ -333,6 +342,98 @@ $('askperm').onclick=async()=>{
 };
 $('voice').onclick=()=>{voice=!voice;$('voice').classList.toggle('off',!voice);if(!voice)speechSynthesis.cancel();};
 $('follow').onclick=()=>{follow=!follow;$('follow').classList.toggle('off',!follow);};
+// --- Tankstelle uyarısı ve yol takibi ---
+function sayNow(t){if(!voice)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='tr-TR';speechSynthesis.speak(u);lastTalk=Date.now();}
+const mTxt=d=>d<1000?Math.max(10,Math.round(d/10)*10)+' m':(d/1000).toFixed(1).replace('.',',')+' km';
+const mSay=d=>mTxt(d).replace(/ m$/,' metre').replace(/ km$/,' kilometre');
+let fuel=null, fuelTry=0, fuelBusy=false, fuelNear=null; const fuelSaid=new Set();
+try{fuel=JSON.parse(localStorage.getItem('yolBenzin'));}catch{}
+async function fuelTick(){
+  if(!pos) return;
+  if(!fuelBusy && Date.now()>fuelTry && (!fuel||dist(fuel.at,pos)>4000||Date.now()-fuel.t>7*864e5)){
+    fuelBusy=true; const at=pos;
+    try{
+      const l=(await osm('["amenity"="fuel"]["access"!="private"]',10000)).map(e=>({n:e.tags?.name||e.tags?.brand||'Tankstelle',h:e.tags?.opening_hours||'',lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon})).filter(e=>e.lat!=null);
+      fuel={at,t:Date.now(),l}; try{localStorage.setItem('yolBenzin',JSON.stringify(fuel));}catch{}
+    }catch{fuelTry=Date.now()+30000;}
+    fuelBusy=false;
+  }
+  drawGo();
+}
+function drawGo(){
+  if(nav) return;
+  const go=$('go'); $('goX').hidden=true;
+  // eldeki liste eskiyse (çok uzakta alınmışsa) gösterme
+  const c=fuel&&dist(fuel.at,pos)<9000?fuel.l.map(e=>{const d=dist(pos,[e.lat,e.lon]),a=heading==null?0:Math.abs(turn(bearing(pos,[e.lat,e.lon]),heading));
+    return {e,d,cost:d*(a>110?2.5:a>60?1.4:1)};}).sort((a,b)=>a.cost-b.cost):null; // arkada kalan geriye düşer
+  go.hidden=false; $('goBtn').hidden=!c?.length; fuelNear=c?.[0]?.e||null;
+  if(!c){$('goTxt').textContent=fuelBusy||!fuelTry?'⛽ Tankstelle aranıyor…':'⛽ Harita sunucusu yoğun, yeniden deneniyor…';return;}
+  if(!c.length){$('goTxt').textContent='⛽ 10 km içinde kayıtlı Tankstelle yok';return;}
+  const {e,d}=c[0], where=side(e);
+  $('goTxt').textContent=`⛽ ${e.n} · ${mTxt(d)} ${where}`+(e.h==='24/7'?' · 24 saat':'');
+  const id=e.lat+','+e.lon;
+  if(d<2000&&!fuelSaid.has(id)&&!speechSynthesis.speaking){fuelSaid.add(id);sayNow(`Yakında benzinlik var: ${e.n}, ${mSay(d)}${where?' '+where:''}.`);}
+}
+let nav=null, navSeq=0;
+function turnTxt(m){
+  const d={left:'sola dön',right:'sağa dön','slight left':'hafif sola','slight right':'hafif sağa','sharp left':'keskin sola dön','sharp right':'keskin sağa dön',uturn:'geri dön',straight:'düz devam et'}[m.modifier]||'devam et';
+  if(m.type==='arrive') return 'hedefe var';
+  if(/roundabout|rotary/.test(m.type)) return m.exit?`dönel kavşakta ${m.exit}. çıkıştan çık`:'dönel kavşağa gir';
+  if(m.type==='off ramp') return 'çıkıştan çık'+(/left/.test(m.modifier)?', solda':/right/.test(m.modifier)?', sağda':'');
+  if(m.type==='on ramp') return 'bağlantı yoluna gir';
+  if(m.type==='merge') return 'yola katıl';
+  if(m.type==='fork') return /left/.test(m.modifier)?'yol ayrımında solda kal':/right/.test(m.modifier)?'yol ayrımında sağda kal':'yol ayrımında düz devam et';
+  return d;
+}
+async function navTo(to){
+  if(!pos) return;
+  const my=++navSeq, re=nav&&nav.to===to; $('go').hidden=false; if(!re) $('goTxt').textContent='Yol hesaplanıyor…';
+  try{
+    // araç yönü verilince rota ters şeritten başlamaz
+    const br=heading!=null&&speed>3?`&bearings=${Math.round(heading)%360},60;`:'';
+    const base=`https://router.project-osrm.org/route/v1/driving/${pos[1]},${pos[0]};${to.lon},${to.lat}?overview=full&geometries=geojson&steps=true`;
+    const get=async u=>{const x=await fetch(u,{signal:AbortSignal.timeout(12000)}),j=await x.json();if(j.code!=='Ok')throw new Error(j.code);return j.routes[0];};
+    let R; try{R=await get(base+br);}catch(e){if(!br)throw e;R=await get(base);}
+    if(my!==navSeq) return;
+    if(nav) nav.line.remove();
+    const pts=R.geometry.coordinates.map(c=>[c[1],c[0]]), cum=[0];
+    for(let i=1;i<pts.length;i++) cum[i]=cum[i-1]+dist(pts[i-1],pts[i]);
+    let a=0; const k=cum[cum.length-1]/(R.distance||1);
+    const man=R.legs[0].steps.map(x=>{const m={at:a*k,txt:turnTxt(x.maneuver),name:x.name||'',type:x.maneuver.type};a+=x.distance;return m;})
+      .filter(m=>m.type!=='depart'&&!(/^(new name|continue|notification|exit)/.test(m.type)&&/düz|devam/.test(m.txt)));
+    nav={to,pts,cum,man,total:cum[cum.length-1],dur:R.duration,s:0,said:new Set(),off:0,line:L.polyline(pts,{color:'#1e6fd9',weight:6,opacity:.85}).addTo(map)};
+    $('goBtn').hidden=true;$('goX').hidden=false;
+    if(!re) sayNow(`${to.n} için yol hazır. ${mSay(nav.total)}, yaklaşık ${Math.max(1,Math.round(R.duration/60))} dakika.`);
+    navTick();
+  }catch(e){if(my===navSeq&&!nav){$('goTxt').textContent='Yol bulunamadı, tekrar dene';setTimeout(()=>{if(!nav)drawGo();},4000);} else if(nav) nav.wait=Date.now()+15000;}
+}
+function navStop(){navSeq++;if(nav)nav.line.remove();nav=null;drawGo();}
+function navTick(){
+  if(!nav||!pos) return;
+  const n=nav, kx=Math.cos(pos[0]*Math.PI/180)*111320, ky=111320; let best={d:1e9,s:0};
+  for(let i=1;i<n.pts.length;i++){ // en yakın yol parçasına izdüşüm; gidilen kısmın gerisine atlama
+    if(n.cum[i]<n.s-60) continue;
+    const ax=(n.pts[i-1][1]-pos[1])*kx,ay=(n.pts[i-1][0]-pos[0])*ky,bx=(n.pts[i][1]-pos[1])*kx,by=(n.pts[i][0]-pos[0])*ky,dx=bx-ax,dy=by-ay,q=dx*dx+dy*dy;
+    const t=q?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/q)):0,d=Math.hypot(ax+t*dx,ay+t*dy);
+    if(d<best.d-(n.cum[i]>n.s+400?25:0)) best={d,s:n.cum[i-1]+t*(n.cum[i]-n.cum[i-1])};
+  }
+  if(best.d>70){ // yoldan çıkıldı: üst üste 3 ölçümde yeniden hesapla
+    if(++n.off>=3&&Date.now()>(n.wait||0)){n.off=0;n.wait=Date.now()+15000;$('goTxt').textContent='Yeni yol hesaplanıyor…';navTo(n.to);}
+    return;
+  }
+  n.off=0;n.s=best.s;
+  const left=n.total-n.s;
+  if(left<35){sayNow('Vardınız: '+n.to.n);navStop();return;}
+  const m=n.man.find(x=>x.at>n.s+12), d=m?m.at-n.s:left;
+  $('goTxt').textContent=`${mTxt(d)} sonra ${m?m.txt:'hedefe var'}${m&&m.name&&m.type!=='arrive'?' ('+m.name+')':''} · kalan ${mTxt(left)}, ${Math.max(1,Math.round(n.dur*left/n.total/60))} dk`;
+  if(!m) return;
+  const far=Math.max(200,speed*14), near=Math.max(55,speed*4), key=st=>m.at.toFixed(0)+st;
+  if(d<near){if(!n.said.has(key('n'))){n.said.add(key('n')).add(key('f'));sayNow(m.type==='arrive'?'Hedef hemen ileride':'Şimdi '+m.txt);}}
+  else if(d<far&&!n.said.has(key('f'))){n.said.add(key('f'));sayNow(`${mSay(d)} sonra ${m.txt}`);}
+}
+$('goBtn').onclick=()=>{if(fuelNear)navTo(fuelNear);};
+$('goX').onclick=navStop;
+
 // --- Yolculuk günlüğü: yalnızca bu telefonda saklanır ---
 // kayıt: {t, k:'yer'|'pin'|'rec', n:ad, la, lo}; iz: [zaman,enlem,boylam]
 let trips=[], logSel=-1, lastPlaceLog=0;
@@ -484,8 +585,9 @@ async function need(name,filter,btn){
       const row=document.createElement('div'),txt=document.createElement('span'),sm=document.createElement('small'),a=document.createElement('a');
       txt.textContent=e.t.name||e.t.brand||e.t.operator||name.replace(/^\S+ /,'');
       sm.textContent=[(e.d<1000?Math.round(e.d)+' m':(e.d/1000).toFixed(1)+' km')+' '+side(e),e.t.opening_hours].filter(Boolean).join(' · ');
-      a.textContent='Yol tarifi';a.target='_blank';a.rel='noopener';a.href=`https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lon}`;
-      txt.append(sm);row.append(txt,a);box.append(row);
+      const b=document.createElement('button');b.textContent='Git';b.onclick=()=>{$('needBtn').click();navTo({n:txt.firstChild.textContent,lat:e.lat,lon:e.lon});};
+      a.textContent='Google';a.target='_blank';a.rel='noopener';a.href=`https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lon}`;
+      txt.append(sm);row.append(txt,b,a);box.append(row);
     }
   }catch(e){if(my===needSeq) box.textContent='Arama başarısız, tekrar dokun: '+e.message;}
 }
